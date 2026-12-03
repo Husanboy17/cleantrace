@@ -230,6 +230,11 @@ export class RateLimiter {
     await this.persist();
   }
 
+  async reset(): Promise<void> {
+    this.state = initialRateLimiterState();
+    await this.persist();
+  }
+
   snapshot(): RateLimiterSnapshot {
     const now = this.now();
     this.prune();

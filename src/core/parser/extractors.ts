@@ -164,3 +164,22 @@ export function extractOwnerName(json: unknown): string | null {
   const labels = collectLabeledValues(json);
   return findLabel(labels, ['Name'])?.value ?? null;
 }
+
+const LOOSE_FILE_FOLDERS: ReadonlyArray<[RegExp, string]> = [
+  [/^(?:post_comments(?:_\d+)?|reels_comments)\.json$/i, 'comments'],
+  [/^liked_posts\.json$/i, 'likes'],
+  [/^saved_posts\.json$/i, 'saved'],
+  [/^personal_information\.json$/i, 'personal_information'],
+];
+
+/**
+ * Individually picked JSON files lose their folders; this restores the folder the parser expects.
+ * Each loose `message_N.json` gets its own synthetic thread folder.
+ */
+export function normalizeLoosePath(path: string, index: number): string {
+  const normalized = path.replace(/\\/g, '/');
+  if (normalized.includes('/')) return normalized;
+  if (/^message_\d+\.json$/i.test(normalized)) return `messages/inbox/thread_${index}/${normalized}`;
+  for (const [pattern, folder] of LOOSE_FILE_FOLDERS) if (pattern.test(normalized)) return `${folder}/${normalized}`;
+  return normalized;
+}

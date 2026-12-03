@@ -203,6 +203,13 @@ export class TraceStore {
     return stuck.length;
   }
 
+  /** Puts failed items back in the queue for a retry run. */
+  async requeueFailed(jobId: string): Promise<number> {
+    const failed = await this.db.getAllFromIndex('traceItems', 'jobId_status', [jobId, 'failed']);
+    for (const item of failed) await this.updateTraceItemStatus(item.id, 'pending');
+    return failed.length;
+  }
+
   async countByStatus(jobId: string): Promise<Record<TraceStatus, number>> {
     const counts = emptyJobStats().byStatus;
     for (const status of Object.keys(counts) as TraceStatus[]) {

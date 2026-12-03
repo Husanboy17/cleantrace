@@ -159,6 +159,7 @@ describe('telemetry', () => {
       cooldownEndsAt: null,
       hourlyUsed: 18,
       hourlyLimit: 45,
+      autoPaused: false,
     });
     expect(TelemetrySchema.safeParse(snapshot).success).toBe(true);
 

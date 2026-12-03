@@ -3,7 +3,7 @@ import {
   createRequest,
   parseEvent,
   parseResponse,
-  type EventEnvelope,
+  type AnyEventEnvelope,
   type EventPayload,
   type EventType,
   type RequestPayload,
@@ -56,7 +56,7 @@ export async function broadcastEvent<T extends EventType>(type: T, payload: Even
   await Promise.allSettled(deliveries);
 }
 
-export function onEvent(handler: (event: EventEnvelope) => void, extensionId: string = chrome.runtime.id): () => void {
+export function onEvent(handler: (event: AnyEventEnvelope) => void, extensionId: string = chrome.runtime.id): () => void {
   const listener = (raw: unknown, sender: chrome.runtime.MessageSender): false => {
     if (sender.id !== extensionId) return false;
     const parsed = parseEvent(raw);

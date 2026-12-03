@@ -1,10 +1,28 @@
 import { createRequestListener, onEvent, sendRequest } from '@/shared/messaging';
+import { LOCALE_STORAGE_KEY, isUiLocale, loadLocale, translate, type UiLocale } from '@/shared/i18n';
+import { chromeLocalStorage } from '@/shared/utils/storage';
 import { mountShadowRoot } from './mount';
 import { StepExecutor } from './executor';
+import { StatusPill } from './ui/StatusPill';
 
-mountShadowRoot();
-
+const mount = mountShadowRoot();
 const executor = new StepExecutor();
+let locale: UiLocale = 'uz';
+
+const pill = new StatusPill(mount.container, {
+  translate: (key, params) => translate(locale, key, params),
+  onPause: () => void sendRequest('pauseJob', {}).catch(() => undefined),
+  onResume: (jobId) => void sendRequest('startJob', { jobId }).catch(() => undefined),
+  onStop: () => void sendRequest('emergencyStop', {}).catch(() => undefined),
+});
+
+void loadLocale(chromeLocalStorage).then((value) => {
+  locale = value;
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  const next = changes[LOCALE_STORAGE_KEY]?.newValue;
+  if (area === 'local' && isUiLocale(next)) locale = next;
+});
 
 sendRequest('getSelectorConfig', {})
   .then((config) => executor.setConfig(config))
@@ -26,10 +44,13 @@ chrome.runtime.onMessage.addListener(
   ),
 );
 
-onEvent(() => {
-  // The in-page status pill is added in phase 5.
+onEvent((event) => {
+  if (event.type === 'telemetry') pill.update(event.payload);
 });
 
 sendRequest('contentReady', { url: location.href }).catch(() => {
   // The service worker may be restarting; the next navigation re-announces this tab.
 });
+sendRequest('getTelemetry', {})
+  .then((telemetry) => pill.update(telemetry))
+  .catch(() => undefined);

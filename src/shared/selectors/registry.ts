@@ -48,6 +48,10 @@ export class SelectorRegistry {
     return this.config;
   }
 
+  get isEndpointConfigured(): boolean {
+    return this.endpoint !== null;
+  }
+
   get currentSource(): SelectorSource {
     return this.source;
   }

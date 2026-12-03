@@ -40,6 +40,7 @@ export const TelemetrySchema = z
     cooldownEndsAt: z.number().nullable(),
     hourlyUsed: Count,
     hourlyLimit: Count,
+    autoPaused: z.boolean(),
   })
   .strict();
 
@@ -73,6 +74,19 @@ export type StepTarget = z.infer<typeof StepTargetSchema>;
 export type StepOutcome = z.infer<typeof StepOutcomeSchema>;
 
 const JobControlResponse = z.object({ state: EngineStateSchema }).strict();
+
+export const SettingsViewSchema = z
+  .object({
+    preset: z.enum(['ultraSafe', 'safe', 'balanced']),
+    hourlyLimit: z.number().int().positive(),
+    dailyLimit: z.number().int().positive(),
+    riskAcknowledged: z.boolean(),
+    selectorVersion: z.number().int().positive(),
+    selectorSource: z.enum(['bundled', 'cache', 'remote']),
+    selectorEndpointConfigured: z.boolean(),
+  })
+  .strict();
+export type SettingsView = z.infer<typeof SettingsViewSchema>;
 
 export const requestDefinitions = {
   ping: {
@@ -115,6 +129,29 @@ export const requestDefinitions = {
   emergencyStop: {
     request: z.object({}).strict(),
     response: JobControlResponse,
+  },
+  getSettings: {
+    request: z.object({}).strict(),
+    response: SettingsViewSchema,
+  },
+  updateSettings: {
+    request: z
+      .object({
+        preset: z.enum(['ultraSafe', 'safe', 'balanced']),
+        hourlyLimit: z.number().int().positive().max(1000),
+        dailyLimit: z.number().int().positive().max(5000),
+        acknowledgeRisk: z.boolean(),
+      })
+      .strict(),
+    response: SettingsViewSchema,
+  },
+  refreshSelectors: {
+    request: z.object({}).strict(),
+    response: z.object({ ok: z.boolean(), version: z.number().int().positive(), reason: z.string().max(1000).nullable() }).strict(),
+  },
+  wipeAllData: {
+    request: z.object({}).strict(),
+    response: z.object({ wiped: z.literal(true) }).strict(),
   },
   contentReady: {
     request: z.object({ url: InstagramUrlSchema }).strict(),
@@ -167,6 +204,8 @@ export interface EventEnvelope<T extends EventType = EventType> {
   timestamp: number;
   payload: EventPayload<T>;
 }
+
+export type AnyEventEnvelope = { [K in EventType]: EventEnvelope<K> }[EventType];
 
 const requestTypes = Object.keys(requestDefinitions) as [RequestType, ...RequestType[]];
 const eventTypes = Object.keys(eventDefinitions) as [EventType, ...EventType[]];
@@ -243,12 +282,12 @@ export function parseResponse<T extends RequestType>(expectedType: T, expectedId
   return { success: true, data: { ...base.data, payload: payload.data } as ResponseEnvelope<T> };
 }
 
-export function parseEvent(raw: unknown): ParseResult<EventEnvelope> {
+export function parseEvent(raw: unknown): ParseResult<AnyEventEnvelope> {
   const base = BaseEventSchema.safeParse(raw);
   if (!base.success) return fail(base.error);
   const payload = eventDefinitions[base.data.type].safeParse(base.data.payload);
   if (!payload.success) return fail(payload.error);
-  return { success: true, data: { ...base.data, payload: payload.data } as EventEnvelope };
+  return { success: true, data: { ...base.data, payload: payload.data } as AnyEventEnvelope };
 }
 
 export function createRequest<T extends RequestType>(type: T, payload: RequestPayload<T>, id: string): RequestEnvelope<T> {

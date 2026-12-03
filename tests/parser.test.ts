@@ -224,3 +224,14 @@ describe('parseMetaArchive (many files)', () => {
     expect(ticks).toBeGreaterThan(10);
   });
 });
+
+describe('normalizeLoosePath', () => {
+  it('restores folders for individually picked files', async () => {
+    const { normalizeLoosePath } = await import('@/core/parser');
+    expect(normalizeLoosePath('liked_posts.json', 0)).toBe('likes/liked_posts.json');
+    expect(normalizeLoosePath('post_comments_1.json', 0)).toBe('comments/post_comments_1.json');
+    expect(normalizeLoosePath('message_1.json', 3)).toBe('messages/inbox/thread_3/message_1.json');
+    expect(normalizeLoosePath('a/b/liked_posts.json', 0)).toBe('a/b/liked_posts.json');
+    expect(normalizeLoosePath('notes.txt', 0)).toBe('notes.txt');
+  });
+});

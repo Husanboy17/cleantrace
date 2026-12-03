@@ -1,4 +1,4 @@
-# Chrome Web Store listing: CleanTrace v1.0.2
+# Chrome Web Store listing: CleanTrace v1.0.3
 
 Use this file as the source for the Chrome Web Store Developer Dashboard. Fill in the bracketed fields before submitting.
 
@@ -8,7 +8,7 @@ Use this file as the source for the Chrome Web Store Developer Dashboard. Fill i
 - **Summary (max 132 chars):** Find and remove your own Instagram comments, DM shares, likes and reposts linked to one account. Local-only, no passwords.
 - **Category:** Productivity → Tools
 - **Language:** English (UI also available in Uzbek and Russian)
-- **Package:** `release/cleantrace-v1.0.2.zip` (produced by `npm run package`)
+- **Package:** `release/cleantrace-v1.0.3.zip` (produced by `npm run package`)
 
 ## Description
 

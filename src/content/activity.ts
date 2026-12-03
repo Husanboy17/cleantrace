@@ -87,6 +87,23 @@ export function rowCommentText(row: Element, handles: readonly string[] = []): s
   return best.slice(0, 500);
 }
 
+/**
+ * Content-free description of a row for the debug report: one token per text block, e.g.
+ * "H,X24,T" = the target handle, a 24-character text, a relative time. Picked block is marked with *.
+ */
+export function rowShape(row: Element, handles: readonly string[]): string {
+  const skip = new Set(handles.map((h) => normalizeText(h)));
+  const picked = rowCommentText(row, handles);
+  return rowTexts(row)
+    .slice(0, 12)
+    .map((text) => {
+      const normalized = normalizeText(text).replace(/^@/, '');
+      const token = skip.has(normalized) ? 'H' : TIME_LIKE.test(text) ? 'T' : USERNAME.test(text) && !/\s/.test(text) ? 'h' : `X${text.length}`;
+      return text === picked ? `${token}*` : token;
+    })
+    .join(',');
+}
+
 export function isSelected(checkbox: HTMLElement): boolean | null {
   const aria = checkbox.getAttribute('aria-checked');
   if (aria !== null) return aria === 'true';

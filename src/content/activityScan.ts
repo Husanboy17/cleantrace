@@ -10,6 +10,7 @@ import {
   rowCommentText,
   rowFor,
   rowMentionsUser,
+  rowShape,
   rowTexts,
   scrollForMore,
   thumbnailOf,
@@ -49,7 +50,9 @@ export async function scanActivityComments(request: Extract<ScanRequest, { kind:
       const target = request.targets.find((name) => rowMentionsUser(row, name));
       if (!target) continue;
       const text = rowCommentText(row, request.targets);
+      if (found.length < 5) notes.push(`row ${found.length + 1}: ${rowShape(row, request.targets)}`);
       if (text) found.push({ target, text });
+      else notes.push('matched row has no comment text');
     }
     if (seen.size >= request.maxItems || scrolls >= MAX_SCROLLS) break;
     scrolls++;

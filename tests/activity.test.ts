@@ -119,6 +119,7 @@ describe('activity comments scan', () => {
     if (result.status === 'activityComments') {
       expect(result.diagnostics.probes).toMatchObject({ checkboxes: 4, rowsSeen: 4, matched: 2 });
       expect(result.diagnostics.labels).toEqual(expect.arrayContaining(['Toggle checkbox']));
+      expect(result.diagnostics.notes).toContain('row 1: H,X13*,T');
       expect(JSON.stringify(result.diagnostics)).not.toContain('wow');
     }
     expect(document.querySelector('[data-on]')).toBeNull();

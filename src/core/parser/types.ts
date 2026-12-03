@@ -1,0 +1,49 @@
+export const TRACE_CATEGORIES = ['comment', 'like', 'dm_share', 'saved'] as const;
+export type TraceCategory = (typeof TRACE_CATEGORIES)[number];
+
+export const TRACE_STATUSES = ['pending', 'processing', 'cleaned', 'skipped', 'failed'] as const;
+export type TraceStatus = (typeof TRACE_STATUSES)[number];
+
+export type MatchReason = 'media_owner' | 'share_owner' | 'url' | 'mention' | 'title';
+
+export interface TraceItem {
+  id: string;
+  jobId: string;
+  seq: number;
+  category: TraceCategory;
+  targetUsername: string;
+  sourceUrl: string | null;
+  threadTitle: string | null;
+  threadId: string | null;
+  timestamp: number | null;
+  previewText: string;
+  matchedBy: MatchReason;
+  sourcePath: string;
+  status: TraceStatus;
+  errorReason: string | null;
+}
+
+export type CategoryCounts = Record<TraceCategory, number>;
+
+export interface SkippedFile {
+  path: string;
+  reason: string;
+}
+
+export interface TraceAuditSummary {
+  jobId: string;
+  targetUsernames: string[];
+  ownerName: string | null;
+  totals: CategoryCounts;
+  byTarget: Record<string, CategoryCounts>;
+  totalItems: number;
+  filesScanned: number;
+  filesSkipped: SkippedFile[];
+  warnings: string[];
+  startedAt: number;
+  finishedAt: number;
+}
+
+export function emptyCounts(): CategoryCounts {
+  return { comment: 0, like: 0, dm_share: 0, saved: 0 };
+}

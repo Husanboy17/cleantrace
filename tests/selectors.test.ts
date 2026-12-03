@@ -75,20 +75,20 @@ describe('SelectorRegistry', () => {
   });
 
   it('uses a valid newer cached config', async () => {
-    const storage = createMemoryStorage({ [SELECTOR_CACHE_KEY]: { config: withVersion(5), fetchedAt: 10 } });
+    const storage = createMemoryStorage({ [SELECTOR_CACHE_KEY]: { config: withVersion(50), fetchedAt: 10 } });
     const registry = new SelectorRegistry({ storage });
     expect(await registry.loadCached()).toBe('cache');
-    expect(registry.current.version).toBe(5);
+    expect(registry.current.version).toBe(50);
   });
 
   it('refreshes from the endpoint, validates and caches the result', async () => {
     const storage = createMemoryStorage();
-    const fetchFn = vi.fn(async () => jsonResponse(withVersion(3)));
+    const fetchFn = vi.fn(async () => jsonResponse(withVersion(10)));
     const registry = new SelectorRegistry({ storage, endpoint: ENDPOINT, fetchFn, now: () => 5000 });
 
-    expect(await registry.refresh()).toEqual({ ok: true, version: 3 });
+    expect(await registry.refresh()).toEqual({ ok: true, version: 10 });
     expect(registry.currentSource).toBe('remote');
-    expect(storage.data.get(SELECTOR_CACHE_KEY)).toMatchObject({ fetchedAt: 5000, config: { version: 3 } });
+    expect(storage.data.get(SELECTOR_CACHE_KEY)).toMatchObject({ fetchedAt: 5000, config: { version: 10 } });
     expect(fetchFn).toHaveBeenCalledWith(ENDPOINT, expect.objectContaining({ credentials: 'omit', method: 'GET' }));
   });
 

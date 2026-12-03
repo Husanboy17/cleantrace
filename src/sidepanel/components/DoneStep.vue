@@ -2,9 +2,11 @@
 import { computed, onMounted, ref } from 'vue';
 import type { TraceItem } from '@/core/parser/types';
 import { buildCsv, buildHtmlReport, summarize } from '@/core/report/exporter';
+import { countLiveRemovals } from '@/core/engine/liveItems';
 import { useI18n } from '../composables/useI18n';
 import { getStore } from '../composables/useStore';
 import { downloadText, openPrintView } from '../download';
+import DiagnosticsPanel from './DiagnosticsPanel.vue';
 
 const props = defineProps<{ jobId: string }>();
 const emit = defineEmits<{ retry: []; reset: [] }>();
@@ -12,15 +14,17 @@ const { t, locale } = useI18n();
 
 const items = ref<TraceItem[]>([]);
 const targets = ref<string[]>([]);
+const liveRemoved = ref(0);
 
 onMounted(async () => {
   const store = await getStore();
-  const [job, all] = await Promise.all([store.getJob(props.jobId), store.getItemsByJob(props.jobId)]);
+  const [job, all, logs] = await Promise.all([store.getJob(props.jobId), store.getItemsByJob(props.jobId), store.getAuditLogs(props.jobId)]);
   items.value = all.sort((a, b) => a.seq - b.seq);
+  liveRemoved.value = countLiveRemovals(logs);
   targets.value = job?.targetUsernames ?? [];
 });
 
-const summary = computed(() => summarize(items.value));
+const summary = computed(() => summarize(items.value, liveRemoved.value));
 const stamp = (): string => new Date().toISOString().slice(0, 10);
 
 function exportCsv(): void {
@@ -28,7 +32,7 @@ function exportCsv(): void {
 }
 
 async function exportReport(): Promise<void> {
-  await openPrintView(buildHtmlReport({ jobId: props.jobId, targetUsernames: targets.value, items: items.value, generatedAt: Date.now() }, locale.value));
+  await openPrintView(buildHtmlReport({ jobId: props.jobId, targetUsernames: targets.value, items: items.value, generatedAt: Date.now(), liveRemoved: liveRemoved.value }, locale.value));
 }
 
 async function retry(): Promise<void> {
@@ -62,6 +66,7 @@ async function retry(): Promise<void> {
       <button type="button" class="rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-700" @click="exportCsv">{{ t('done.exportCsv') }}</button>
       <button type="button" class="rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-700" @click="exportReport">{{ t('done.exportReport') }}</button>
     </div>
+    <DiagnosticsPanel :job-id="jobId" :open="summary.failedOrSkipped > 0 && summary.cleaned === 0" />
     <button type="button" class="w-full rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" @click="emit('reset')">{{ t('done.newJob') }}</button>
   </section>
 </template>

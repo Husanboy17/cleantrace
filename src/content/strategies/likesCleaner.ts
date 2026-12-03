@@ -1,31 +1,31 @@
-import { closestInteractive, query, queryFirst, safeClick } from '../dom/helpers';
+import { closestInteractive, query, queryAll, safeClick } from '../dom/helpers';
+import { findPostLike, settledPostLike } from '../scanner';
 import { cleanActivityPage, isOnPath } from './activityBatch';
 import { guarded, pageUnavailable, waitFor } from './common';
 import { normalizePath } from './matching';
 import type { CleanerStrategy, StepOutcome, StepTarget, StrategyContext } from './types';
 
-export const LIKES_ACTIVITY_URL = 'https://www.instagram.com/your_activity/interactions/likes/';
+export { LIKES_ACTIVITY_URL } from '@/shared/instagramUrls';
+import { LIKES_ACTIVITY_URL } from '@/shared/instagramUrls';
 
 function postRoot(ctx: StrategyContext): ParentNode {
-  const main = query(ctx.doc, ctx.config, 'mainContent')[0] ?? ctx.doc;
-  return main.querySelector('article') ?? main;
+  return query(ctx.doc, ctx.config, 'mainContent')[0] ?? ctx.doc;
 }
 
 async function unlikeOnPost(target: StepTarget, ctx: StrategyContext): Promise<StepOutcome> {
-  if (pageUnavailable(ctx)) return { status: 'already_gone' };
-  const state = await waitFor(ctx, () => {
-    const root = postRoot(ctx);
-    const active = queryFirst(root, ctx.config.queries.likeActive);
-    const inactive = queryFirst(root, ctx.config.queries.likeInactive);
-    if (active && (!inactive || active.compareDocumentPosition(inactive) & Node.DOCUMENT_POSITION_FOLLOWING)) return { active };
-    if (inactive) return { active: null };
-    return null;
-  });
+  const state = await settledPostLike(ctx, () => postRoot(ctx));
   if (!state) return pageUnavailable(ctx) ? { status: 'already_gone' } : { status: 'failed', reason: 'Like button not found' };
-  if (!state.active) return { status: 'already_gone' };
+  if (!state.liked) {
+    const hearts = `${queryAll(postRoot(ctx), ctx.config.queries.likeActive).length}/${queryAll(postRoot(ctx), ctx.config.queries.likeInactive).length}`;
+    return { status: 'not_found', reason: `Post shows as not liked (filled/empty hearts ${hearts})` };
+  }
 
-  if (!safeClick(closestInteractive(state.active) ?? state.active)) return { status: 'failed', reason: 'Like button not clickable' };
-  const unliked = await waitFor(ctx, () => (state.active?.isConnected && state.active.matches(ctx.config.queries.likeActive.join(',')) ? null : true));
+  const heart = state.svg;
+  if (!safeClick(closestInteractive(heart) ?? (heart as HTMLElement))) return { status: 'failed', reason: 'Like button not clickable' };
+  const unliked = await waitFor(ctx, () => {
+    const now = findPostLike(postRoot(ctx), ctx);
+    return now && !now.liked ? true : null;
+  });
   return unliked ? { status: 'cleaned' } : { status: 'failed', reason: `Post ${target.sourceUrl ?? ''} is still liked` };
 }
 

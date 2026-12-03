@@ -7,12 +7,14 @@ import SetupStep from './components/SetupStep.vue';
 import ReviewStep from './components/ReviewStep.vue';
 import RunStep from './components/RunStep.vue';
 import DoneStep from './components/DoneStep.vue';
+import ScanStep from './components/ScanStep.vue';
 import { useEngine } from './composables/useEngine';
 import { useI18n } from './composables/useI18n';
 import { recallJob, rememberJob } from './composables/useStore';
+import { sendRequest } from '@/shared/messaging';
 
-type Step = 'setup' | 'review' | 'run' | 'done';
-const STEP_INDEX: Record<Step, number> = { setup: 0, review: 1, run: 2, done: 3 };
+type Step = 'setup' | 'scan' | 'review' | 'run' | 'done';
+const STEP_INDEX: Record<Step, number> = { setup: 0, scan: 0, review: 1, run: 2, done: 3 };
 const ACTIVE_STATES = new Set(['RUNNING', 'PAUSED', 'COOLDOWN', 'RATE_LIMITED']);
 
 const { t } = useI18n();
@@ -34,7 +36,9 @@ onMounted(async () => {
   const remembered = engine.telemetry.value?.jobId ?? (await recallJob());
   if (!remembered) return;
   jobId.value = remembered;
-  step.value = stepFor(engine.telemetry.value?.state, engine.telemetry.value?.jobId) ?? 'review';
+  const { progress } = await sendRequest('getScanProgress', {}).catch(() => ({ progress: null }));
+  const scanning = progress?.jobId === remembered && (progress.phase === 'profile' || progress.phase === 'posts');
+  step.value = scanning ? 'scan' : (stepFor(engine.telemetry.value?.state, engine.telemetry.value?.jobId) ?? 'review');
 });
 
 watch(
@@ -52,6 +56,12 @@ async function guard(task: () => Promise<unknown>): Promise<void> {
   } catch (e) {
     error.value = t('error.generic', { error: e instanceof Error ? e.message : String(e) });
   }
+}
+
+async function onScanning(id: string): Promise<void> {
+  jobId.value = id;
+  await rememberJob(id);
+  step.value = 'scan';
 }
 
 async function onReady(id: string): Promise<void> {
@@ -89,7 +99,8 @@ const currentIndex = computed(() => STEP_INDEX[step.value]);
       {{ t(`notice.${engine.notice.value}`) }}
     </p>
 
-    <SetupStep v-if="step === 'setup'" @ready="onReady" />
+    <SetupStep v-if="step === 'setup'" @ready="onReady" @scanning="onScanning" />
+    <ScanStep v-else-if="step === 'scan' && jobId" :key="`${jobId}-scan`" :job-id="jobId" @finished="step = 'review'" />
     <ReviewStep v-else-if="step === 'review' && jobId" :key="jobId" :job-id="jobId" @back="reset" @start="start" />
     <RunStep
       v-else-if="step === 'run' && jobId"

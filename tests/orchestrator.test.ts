@@ -56,6 +56,7 @@ function fakeTabs(respond: Responder) {
         activity = 'idle';
       }
     }),
+    scan: vi.fn(async () => ({ status: 'failed' as const, reason: 'not used' })),
     abort: vi.fn(async () => {
       tabs.aborted++;
     }),

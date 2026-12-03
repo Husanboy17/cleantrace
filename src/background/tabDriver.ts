@@ -1,5 +1,5 @@
 import { sendRequest } from '@/shared/messaging/client';
-import type { StepOutcome } from '@/shared/messaging/protocol';
+import type { ScanResponse, StepOutcome } from '@/shared/messaging/protocol';
 import type { StepRequest, TabActivity, TabDriver } from './orchestrator';
 
 const INSTAGRAM_HOME = 'https://www.instagram.com/';
@@ -85,6 +85,18 @@ export function createChromeTabDriver(): TabDriver {
             status: 'failed',
             reason: 'Step timed out',
           } as StepOutcome);
+        } catch (error) {
+          return { status: 'failed', reason: error instanceof Error ? error.message.slice(0, 300) : 'Messaging failed' };
+        }
+      });
+    },
+    scan(tabId, request): Promise<ScanResponse> {
+      return during(tabId, 'executing', async () => {
+        try {
+          return await withTimeout(sendRequest('scanPage', request, { tabId }), STEP_TIMEOUT_MS, {
+            status: 'failed',
+            reason: 'Scan step timed out',
+          } as ScanResponse);
         } catch (error) {
           return { status: 'failed', reason: error instanceof Error ? error.message.slice(0, 300) : 'Messaging failed' };
         }

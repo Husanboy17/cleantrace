@@ -35,6 +35,7 @@ chrome.runtime.onMessage.addListener(
     {
       ping: () => ({ pong: true, at: Date.now() }),
       executeStep: ({ strategy, mode, target }) => executor.execute(strategy, mode, target),
+      scanPage: (request) => executor.scan(request),
       abortStep: () => {
         executor.abort();
         return { aborted: true };

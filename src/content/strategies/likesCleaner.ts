@@ -1,5 +1,5 @@
-import { closestInteractive, query, safeClick } from '../dom/helpers';
-import { findPostLike } from '../scanner';
+import { closestInteractive, query, queryAll, safeClick } from '../dom/helpers';
+import { findPostLike, settledPostLike } from '../scanner';
 import { cleanActivityPage, isOnPath } from './activityBatch';
 import { guarded, pageUnavailable, waitFor } from './common';
 import { normalizePath } from './matching';
@@ -13,10 +13,12 @@ function postRoot(ctx: StrategyContext): ParentNode {
 }
 
 async function unlikeOnPost(target: StepTarget, ctx: StrategyContext): Promise<StepOutcome> {
-  if (pageUnavailable(ctx)) return { status: 'already_gone' };
-  const state = await waitFor(ctx, () => findPostLike(postRoot(ctx), ctx));
+  const state = await settledPostLike(ctx, () => postRoot(ctx));
   if (!state) return pageUnavailable(ctx) ? { status: 'already_gone' } : { status: 'failed', reason: 'Like button not found' };
-  if (!state.liked) return { status: 'already_gone' };
+  if (!state.liked) {
+    const hearts = `${queryAll(postRoot(ctx), ctx.config.queries.likeActive).length}/${queryAll(postRoot(ctx), ctx.config.queries.likeInactive).length}`;
+    return { status: 'not_found', reason: `Post shows as not liked (filled/empty hearts ${hearts})` };
+  }
 
   const heart = state.svg;
   if (!safeClick(closestInteractive(heart) ?? (heart as HTMLElement))) return { status: 'failed', reason: 'Like button not clickable' };

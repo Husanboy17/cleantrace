@@ -111,6 +111,25 @@ export function findPostLike(root: ParentNode, ctx: StrategyContext): { svg: Ele
   return pool[0] ?? null;
 }
 
+const LIKE_SETTLE_CHECKS = 8;
+
+/**
+ * The post's like state once it has settled. After a full page load Instagram can draw an empty
+ * heart first and fill it only when the viewer's own state arrives, so an empty heart is re-checked
+ * for a few seconds before it is trusted.
+ */
+export async function settledPostLike(ctx: StrategyContext, root: () => ParentNode): Promise<{ svg: Element; liked: boolean } | null> {
+  const first = await waitFor(ctx, () => findPostLike(root(), ctx));
+  if (!first || first.liked) return first;
+  for (let i = 0; i < LIKE_SETTLE_CHECKS; i++) {
+    checkAbort(ctx);
+    await ctx.pause(500);
+    const now = findPostLike(root(), ctx);
+    if (now?.liked) return now;
+  }
+  return findPostLike(root(), ctx) ?? first;
+}
+
 function profileHref(username: string): RegExp {
   return new RegExp(`^(?:https:\\/\\/www\\.instagram\\.com)?/${username.replace(/\./g, '\\.')}/?$`, 'i');
 }
@@ -196,7 +215,8 @@ async function expandComments(ctx: StrategyContext, root: ParentNode): Promise<n
 export async function scanPost(request: Extract<ScanRequest, { kind: 'post' }>, ctx: StrategyContext): Promise<ScanResponse> {
   const notes: string[] = [];
   const root = mainRoot(ctx);
-  const like = await waitFor(ctx, () => findPostLike(mainRoot(ctx), ctx) ?? (unavailableReason(ctx) ? 'gone' : null));
+  const seen = await waitFor(ctx, () => findPostLike(mainRoot(ctx), ctx) ?? (unavailableReason(ctx) ? 'gone' : null));
+  const like = seen && seen !== 'gone' && request.wantLike ? await settledPostLike(ctx, () => mainRoot(ctx)) : seen;
   const limited = rateLimitOutcome(ctx);
   if (limited?.status === 'rate_limited') return limited;
   if (like === 'gone') return { status: 'unavailable', reason: 'not_found', diagnostics: diagnostics(ctx, 'post', {}, ['post unavailable']) };

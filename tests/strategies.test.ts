@@ -349,13 +349,32 @@ describe('likesCleaner', () => {
     expect(page?.commentLike.querySelector('svg')?.getAttribute('aria-label')).toBe('Unlike');
   });
 
-  it('treats already-unliked and deleted posts as already gone', async () => {
+  it('skips a post that stays unliked and treats deleted posts as already gone', async () => {
     postPage({ liked: false });
-    expect(await strategy.execute(target({ category: 'like', sourceUrl: url }), 'archive', context('/p/AAA111/'))).toEqual({ status: 'already_gone' });
+    expect(await strategy.execute(target({ category: 'like', sourceUrl: url }), 'archive', context('/p/AAA111/'))).toMatchObject({ status: 'not_found', reason: expect.stringContaining('not liked') });
     postPage({ unavailable: true });
     expect(await strategy.execute(target({ category: 'like', sourceUrl: url }), 'archive', context('/p/AAA111/'))).toEqual({ status: 'already_gone' });
     postPage({ unavailable: 'User not found' });
     expect(await strategy.execute(target({ category: 'like', sourceUrl: url }), 'archive', context('/p/AAA111/'))).toEqual({ status: 'already_gone' });
+  });
+
+  it('waits for an empty heart that fills once the page has loaded, then unlikes', async () => {
+    const { like } = postPage({ liked: false })!;
+    let pauses = 0;
+    const ctx = context('/p/AAA111/', {
+      pause: async () => {
+        if (++pauses === 3) like.replaceChildren(h('svg', { 'aria-label': 'Unlike' }));
+      },
+    });
+    expect(await strategy.execute(target({ category: 'like', sourceUrl: url }), 'archive', ctx)).toEqual({ status: 'cleaned' });
+    expect(like.querySelector('svg')?.getAttribute('aria-label')).toBe('Like');
+  });
+
+  it('is not misled by "unavailable" text elsewhere on a liked post', async () => {
+    const { like } = postPage({ liked: true })!;
+    document.querySelector('main')?.append(h('p', {}, 'Post unavailable'));
+    expect(await strategy.execute(target({ category: 'like', sourceUrl: url }), 'archive', context('/p/AAA111/'))).toEqual({ status: 'cleaned' });
+    expect(like.querySelector('svg')?.getAttribute('aria-label')).toBe('Like');
   });
 
   it('uses the likes activity page in live mode', async () => {

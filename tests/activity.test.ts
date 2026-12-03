@@ -84,6 +84,36 @@ describe('activity comments scan', () => {
     const row = h('div', {}, h('span', {}, TARGET), h('span', {}, 'nice'), h('span', {}, '12w'));
     expect(rowCommentText(row, [TARGET])).toBe('nice');
   });
+
+  const CAPTION = 'Priorities ✅ ........... #aventadorsvj #huracanevo #italy #racing #porsche #urus #lifestyle #race';
+
+  it('takes the user’s comment, not the longer post caption shown first in the row', () => {
+    const row = h('div', {}, h('span', {}, TARGET), h('span', {}, CAPTION), h('span', {}, '2d'), h('span', {}, 'me.user42'), h('span', {}, '🔥'), h('span', {}, '0h'));
+    expect(rowCommentText(row, [TARGET])).toBe('🔥');
+    const word = h('div', {}, h('span', {}, TARGET), h('span', {}, CAPTION), h('span', {}, '2d'), h('span', {}, 'me.user42'), h('span', {}, 'nice'), h('span', {}, '0h'));
+    expect(rowCommentText(word, [TARGET])).toBe('nice');
+  });
+
+  it('prefers the "commented" label when Instagram provides it', () => {
+    const row = h('div', { 'aria-label': 'me.user42 commented 8h, 😍 zo‘r' }, h('span', {}, TARGET), h('span', {}, CAPTION));
+    expect(rowCommentText(row, [TARGET])).toBe('😍 zo‘r');
+  });
+
+  it('keeps real rows’ comment text and keeps handles and comments out of the debug labels', async () => {
+    const list = h('div', { 'data-bloks-name': 'bk.components.Collection' });
+    for (const [text, time] of [['🔥', '0h'], ['😍', '8h']] as const) {
+      list.append(h('div', { 'data-row': '' },
+        h('div', { 'aria-label': 'Toggle checkbox' }),
+        h('div', { 'aria-label': `me.user42 commented ${time}, ${text}` },
+          h('span', {}, TARGET), h('span', {}, CAPTION), h('span', {}, '2d'), h('span', {}, 'me.user42'), h('span', {}, text), h('span', {}, time))));
+    }
+    mount(h('main', { role: 'main' }, list));
+    const result = await runScan({ kind: 'activityComments', targets: [TARGET], maxItems: 100 }, context('/your_activity/interactions/comments/'));
+    expect(result).toMatchObject({ status: 'activityComments', comments: [{ target: TARGET, text: '🔥' }, { target: TARGET, text: '😍' }] });
+    const json = JSON.stringify(result);
+    expect(json).not.toContain('me.user42');
+    expect(json).not.toContain('commented');
+  });
 });
 
 describe('cleaning from the activity pages', () => {
@@ -149,6 +179,25 @@ describe('likes activity tiles', () => {
     likesGrid(ctx, 3, 3, false);
     const result = await runScan({ kind: 'likeTile', index: 2 }, ctx);
     expect(result).toMatchObject({ status: 'likeTile', opened: true, owner: 'target.user', liked: false, returned: false });
+  });
+
+  it('falls back to large thumbnails when tiles carry no label, ignoring small avatars', async () => {
+    const ctx = context(GRID);
+    const loc = ctx.location as ReturnType<typeof fakeLocation>;
+    const sized = (el: HTMLElement, px: number): HTMLElement => {
+      el.getBoundingClientRect = () => ({ width: px, height: px, top: 0, left: 0, right: px, bottom: px, x: 0, y: 0, toJSON: () => ({}) });
+      return el;
+    };
+    const opened: string[] = [];
+    const tile = (code: string): HTMLElement => h('div', { role: 'button', onclick: () => {
+      opened.push(code);
+      loc.go(`/reel/${code}/`);
+      document.body.append(h('div', { role: 'dialog' }, h('header', {}, h('a', { href: `/${TARGET}/` }, TARGET))));
+    } }, sized(h('img', { src: 'https://scontent.cdninstagram.com/a.jpg', alt: '' }), 260));
+    mount(h('main', { role: 'main' }, sized(h('img', { src: 'https://scontent.cdninstagram.com/avatar.jpg', alt: '' }), 32), h('div', {}, tile('R1'), tile('R2'))));
+    const result = await runScan({ kind: 'likeTile', index: 1 }, ctx);
+    expect(result).toMatchObject({ status: 'likeTile', opened: true, tiles: 2, postPath: '/reel/R2/', owner: TARGET });
+    expect(opened).toEqual(['R2']);
   });
 
   it('reports the end of the list without clicking', async () => {

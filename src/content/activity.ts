@@ -67,18 +67,39 @@ export function rowMentionsUser(row: Element, username: string): boolean {
   return Array.from(row.querySelectorAll('a[href]')).some((a) => normalizeText(a.getAttribute('href') ?? '').replace(/\/+$/, '').endsWith(`/${wanted}`));
 }
 
+/** English aria-label Instagram puts on comment rows: "<you> commented <time>, <text>". */
+const COMMENTED_LABEL = /^\S+ commented [^,]{0,20}, ([\s\S]+)$/;
+
+function isHandleShaped(text: string): boolean {
+  return USERNAME.test(text) && !/\s/.test(text);
+}
+
 /**
- * The comment body: the longest text in the row, skipping known handles and relative times like "3w".
- * Handle-shaped words only win when nothing else is there, so a one-word comment still comes through.
+ * The comment body. A row lists the post first (author, caption, time) and then your comment (your
+ * handle, text, time), so the text is taken after the first relative time when one sits mid-row;
+ * the caption is usually the longest text and must not win. Within that part: the longest text that
+ * is not a known handle or a time; handle-shaped words only win when nothing else is there.
  */
 export function rowCommentText(row: Element, handles: readonly string[] = []): string {
+  for (const el of [row, ...Array.from(row.querySelectorAll('[aria-label]'))]) {
+    const match = COMMENTED_LABEL.exec((el.getAttribute('aria-label') ?? '').trim());
+    if (match?.[1]) return match[1].trim().slice(0, 500);
+  }
   const skip = new Set(handles.map((h) => normalizeText(h)));
+  const texts = rowTexts(row);
+  const firstTime = texts.findIndex((text) => TIME_LIKE.test(text));
+  let part = firstTime >= 0 && firstTime < texts.length - 1 ? texts.slice(firstTime + 1) : texts;
+  if (part.length > 1 && isHandleShaped(part[0]!)) part = part.slice(1);
+  return pickLongest(part, skip) || pickLongest(texts, skip);
+}
+
+function pickLongest(texts: readonly string[], skip: ReadonlySet<string>): string {
   let best = '';
   let bestScore = -Infinity;
-  for (const text of rowTexts(row)) {
+  for (const text of texts) {
     const normalized = normalizeText(text).replace(/^@/, '');
     if (skip.has(normalized) || TIME_LIKE.test(text)) continue;
-    const score = text.length - (USERNAME.test(text) && !/\s/.test(text) ? 1000 : 0);
+    const score = text.length - (isHandleShaped(text) ? 1000 : 0);
     if (score > bestScore) {
       best = text;
       bestScore = score;
@@ -99,7 +120,7 @@ export function rowShape(row: Element, handles: readonly string[]): string {
     .map((text) => {
       const normalized = normalizeText(text).replace(/^@/, '');
       const token = skip.has(normalized) ? 'H' : TIME_LIKE.test(text) ? 'T' : USERNAME.test(text) && !/\s/.test(text) ? 'h' : `X${text.length}`;
-      return text === picked ? `${token}*` : token;
+      return text.trim() === picked ? `${token}*` : token;
     })
     .join(',');
 }
@@ -132,13 +153,22 @@ export async function scrollForMore(ctx: StrategyContext, count: () => number): 
   return (await waitFor(ctx, () => (count() > before ? true : null))) === true;
 }
 
+/** A label that names an account or quotes content (e.g. "name commented 2h, text") is not a UI label. */
+function looksPersonal(label: string): boolean {
+  if (label.includes(',')) return true;
+  return label.split(/\s+/).some((word) => {
+    const w = word.replace(/^@/, '');
+    return w.length >= 3 && USERNAME.test(w) && /[a-z]/.test(w) && /[._\d]/.test(w);
+  });
+}
+
 /** UI labels of controls on the page (aria-labels and short button texts), for the debug report. */
 export function controlLabels(ctx: StrategyContext): string[] {
   const labels = new Set<string>();
   for (const el of Array.from(ctx.doc.querySelectorAll('[aria-label], button, [role="button"]'))) {
     const label = (el.getAttribute('aria-label') ?? ownText(el) ?? '').trim();
     // Handles are lowercase; UI labels start with a capital or contain spaces.
-    if (!label || label.length > 40 || (label === label.toLowerCase() && USERNAME.test(label))) continue;
+    if (!label || label.length > 40 || (label === label.toLowerCase() && USERNAME.test(label)) || looksPersonal(label)) continue;
     labels.add(label);
     if (labels.size >= 60) break;
   }

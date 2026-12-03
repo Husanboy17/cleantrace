@@ -235,8 +235,53 @@ export async function scanPost(request: Extract<ScanRequest, { kind: 'post' }>, 
 
 const MAX_TILE_SCROLLS = 40;
 
+const MIN_TILE_PX = 80;
+
+/**
+ * Tiles of the likes grid. Some accounts get labelled tiles ("Image with button"); others get bare
+ * thumbnails, so fall back to large images (an <img> or a background-image box) in the main area.
+ * Avatars and icons are far smaller than a grid tile, which is what the size check relies on.
+ */
 function likeTiles(ctx: StrategyContext): HTMLElement[] {
-  return queryAll(ctx.doc, ctx.config.queries.activityItem).filter((el): el is HTMLElement => !el.closest('[role="dialog"]'));
+  const labelled = queryAll(ctx.doc, ctx.config.queries.activityItem).filter((el) => !el.closest('[role="dialog"]'));
+  if (labelled.length > 0) return labelled;
+  return thumbnails(ctx);
+}
+
+function thumbnails(ctx: StrategyContext): HTMLElement[] {
+  const tiles: HTMLElement[] = [];
+  for (const el of Array.from(mainRoot(ctx).querySelectorAll<HTMLElement>('img, [style*="background-image"]'))) {
+    if (el.closest('[role="dialog"], header, nav')) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < MIN_TILE_PX || box.height < MIN_TILE_PX) continue;
+    if (tiles.some((tile) => tile.contains(el) || el.contains(tile))) continue;
+    tiles.push(el);
+  }
+  return tiles;
+}
+
+/** The likes grid can sit in its own scroll box; scroll the nearest scrollable ancestor of the last tile. */
+function scrollGridContainer(tiles: HTMLElement[]): void {
+  const last = tiles[tiles.length - 1];
+  if (!last) return;
+  last.scrollIntoView?.({ block: 'end' });
+  for (let node = last.parentElement; node; node = node.parentElement) {
+    if (node.scrollHeight > node.clientHeight + 4) {
+      node.scrollTop = node.scrollHeight;
+      node.dispatchEvent(new Event('scroll'));
+      return;
+    }
+  }
+}
+
+function tileProbes(ctx: StrategyContext): Record<string, number> {
+  const root = mainRoot(ctx);
+  return {
+    labelledTiles: queryAll(ctx.doc, ctx.config.queries.activityItem).length,
+    images: root.querySelectorAll('img').length,
+    backgroundImages: root.querySelectorAll('[style*="background-image"]').length,
+    largeImages: thumbnails(ctx).length,
+  };
 }
 
 function postRoot(ctx: StrategyContext): ParentNode {
@@ -273,19 +318,20 @@ export async function scanLikeTile(request: Extract<ScanRequest, { kind: 'likeTi
   while (likeTiles(ctx).length <= request.index && scrolls < MAX_TILE_SCROLLS) {
     checkAbort(ctx);
     scrolls++;
+    scrollGridContainer(likeTiles(ctx));
     if (!(await scrollForMore(ctx, () => likeTiles(ctx).length))) break;
   }
   const tiles = likeTiles(ctx);
   const tile = tiles[request.index];
   if (!tile || !safeClick(tile)) {
     notes.push(tiles.length === 0 ? 'no like tiles recognised' : tile ? 'tile click refused' : 'end of likes list');
-    return { status: 'likeTile', opened: false, tiles: tiles.length, ...empty, diagnostics: report({ tiles: tiles.length, scrolls }) };
+    return { status: 'likeTile', opened: false, tiles: tiles.length, ...empty, diagnostics: report({ tiles: tiles.length, scrolls, ...tileProbes(ctx) }) };
   }
 
   const postPath = await waitFor(ctx, () => canonicalPostPath(ctx.location.pathname));
   if (!postPath) {
     notes.push('tile click did not open a post');
-    return { status: 'likeTile', opened: true, tiles: tiles.length, ...empty, diagnostics: report({ tiles: tiles.length, scrolls }) };
+    return { status: 'likeTile', opened: true, tiles: tiles.length, ...empty, diagnostics: report({ tiles: tiles.length, scrolls, ...tileProbes(ctx) }) };
   }
   const owner = await waitFor(ctx, () => postOwner(postRoot(ctx)));
   const like = findPostLike(postRoot(ctx), ctx);

@@ -71,6 +71,11 @@ export const en = {
   'review.safetyTitle': 'Safety first',
   'review.safetyBody': 'CleanTrace works slowly on purpose, like a person would. With the "{preset}" level this takes about {duration}.',
   'review.warnings': 'Notes from the archive',
+  'review.liveCard': 'Scanned live',
+  'review.liveNote': 'Quick live scan does not count anything in advance. CleanTrace opens these sections on Instagram and removes what it finds there for the selected accounts. The real number appears in the final report.',
+  'review.liveRow': 'Will be scanned live during cleanup',
+  'review.showAreas': 'Show sections ({count})',
+  'review.safetyBodyLive': 'CleanTrace works slowly on purpose, like a person would ("{preset}" level). The time depends on how much it finds.',
   'review.start': 'Start cleaning',
   'review.back': 'Back',
 

@@ -4,6 +4,7 @@ import { sendRequest, type SettingsView } from '@/shared/messaging';
 import type { TraceCategory, TraceItem, TraceAuditSummary } from '@/core/parser/types';
 import { TRACE_CATEGORIES } from '@/core/parser/types';
 import { estimateDurationMs } from '@/core/report/estimate';
+import { isLiveItem } from '@/core/engine/liveItems';
 import type { MessageKey } from '@/shared/i18n';
 import { useI18n } from '../composables/useI18n';
 import { getStore } from '../composables/useStore';
@@ -32,7 +33,10 @@ const counts = computed(() => {
   for (const item of items.value) result[item.category]++;
   return result;
 });
-const visibleCategories = computed(() => TRACE_CATEGORIES.filter((c) => counts.value[c] > 0 || ['comment', 'dm_share', 'like'].includes(c)));
+const liveOnly = computed(() => items.value.length > 0 && items.value.every(isLiveItem));
+const visibleCategories = computed(() =>
+  TRACE_CATEGORIES.filter((c) => counts.value[c] > 0 || (!liveOnly.value && ['comment', 'dm_share', 'like'].includes(c))),
+);
 const selectedCount = computed(() => items.value.length - excluded.value.size);
 const estimate = computed(() =>
   settings.value
@@ -53,6 +57,7 @@ function toggleAll(): void {
 }
 
 function describe(item: TraceItem): string {
+  if (isLiveItem(item)) return t('review.liveRow');
   return item.previewText || item.sourceUrl || item.threadTitle || `@${item.targetUsername}`;
 }
 
@@ -71,15 +76,18 @@ async function start(): Promise<void> {
     <div class="grid grid-cols-2 gap-2">
       <div v-for="category in visibleCategories" :key="category" class="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
         <p class="text-xs text-slate-500">{{ t(`category.${category}` as MessageKey) }}</p>
-        <p class="text-2xl font-semibold tabular-nums">{{ counts[category] }}</p>
+        <p v-if="liveOnly" class="mt-1 text-sm font-medium text-teal-700 dark:text-teal-300">{{ t('review.liveCard') }}</p>
+        <p v-else class="text-2xl font-semibold tabular-nums">{{ counts[category] }}</p>
       </div>
     </div>
+
+    <p v-if="liveOnly" class="rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">{{ t('review.liveNote') }}</p>
 
     <p v-if="items.length === 0" class="rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">{{ t('review.empty') }}</p>
 
     <div v-else class="rounded-xl border border-slate-200 dark:border-slate-800">
       <button type="button" class="flex w-full items-center justify-between px-3 py-2 text-sm font-medium" :aria-expanded="expanded" @click="expanded = !expanded">
-        <span>{{ expanded ? t('review.hideItems') : t('review.showItems', { count: items.length }) }}</span>
+        <span>{{ expanded ? t('review.hideItems') : t(liveOnly ? 'review.showAreas' : 'review.showItems', { count: items.length }) }}</span>
         <span class="text-xs text-slate-500">{{ t('review.selected', { selected: selectedCount, total: items.length }) }}</span>
       </button>
       <div v-if="expanded" class="border-t border-slate-200 dark:border-slate-800">
@@ -110,7 +118,7 @@ async function start(): Promise<void> {
 
     <div class="rounded-xl bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950/40 dark:text-sky-100">
       <p class="font-semibold">{{ t('review.safetyTitle') }}</p>
-      <p class="mt-1">{{ t('review.safetyBody', { preset: presetLabel, duration: estimate }) }}</p>
+      <p class="mt-1">{{ liveOnly ? t('review.safetyBodyLive', { preset: presetLabel }) : t('review.safetyBody', { preset: presetLabel, duration: estimate }) }}</p>
     </div>
 
     <div class="flex gap-2">

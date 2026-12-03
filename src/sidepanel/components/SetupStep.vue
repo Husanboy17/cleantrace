@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { normalizeLoosePath, normalizeTargets, parseMetaArchive, type ArchiveSource } from '@/core/parser';
-import { buildLiveItems, LIVE_AREAS, type LiveArea } from '@/core/engine/liveItems';
+import { buildLiveItems, DEFAULT_LIVE_AREAS, LIVE_AREAS, type LiveArea } from '@/core/engine/liveItems';
 import { createId } from '@/shared/utils/ids';
 import type { MessageKey } from '@/shared/i18n';
 import { useI18n } from '../composables/useI18n';
@@ -17,7 +17,7 @@ const ownerName = ref('');
 const dragging = ref(false);
 const progress = ref<{ done: number; total: number } | null>(null);
 const error = ref<string | null>(null);
-const liveAreas = ref<LiveArea[]>(['comment', 'dm_share', 'like']);
+const liveAreas = ref<LiveArea[]>([...DEFAULT_LIVE_AREAS]);
 const fileInput = ref<HTMLInputElement | null>(null);
 
 const targets = computed(() => normalizeTargets(targetsInput.value));

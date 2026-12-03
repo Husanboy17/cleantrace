@@ -1,4 +1,5 @@
 import type { TraceItem } from '@/core/parser/types';
+import { isLiveItem } from '@/core/engine/liveItems';
 import { translate, type UiLocale, type MessageKey } from '@/shared/i18n';
 
 export const UTF8_BOM = '﻿';
@@ -16,11 +17,14 @@ export interface ReportData {
   targetUsernames: string[];
   items: readonly TraceItem[];
   generatedAt: number;
+  liveRemoved?: number;
 }
 
-export function summarize(items: readonly TraceItem[]): ReportSummary {
-  const summary: ReportSummary = { cleaned: 0, unavailable: 0, failedOrSkipped: 0, total: items.length };
+export function summarize(items: readonly TraceItem[], liveRemoved = 0): ReportSummary {
+  const summary: ReportSummary = { cleaned: liveRemoved, unavailable: 0, failedOrSkipped: 0, total: 0 };
   for (const item of items) {
+    if (isLiveItem(item) && item.status !== 'failed') continue;
+    summary.total++;
     if (item.status === 'cleaned') summary.cleaned++;
     else if (item.status === 'skipped' && item.errorReason === ALREADY_GONE_REASON) summary.unavailable++;
     else if (item.status === 'failed' || item.status === 'skipped') summary.failedOrSkipped++;
@@ -87,7 +91,7 @@ function safeHref(url: string | null): string | null {
 /** Self-contained print view: every dynamic value is HTML-escaped and links are limited to https instagram.com. */
 export function buildHtmlReport(data: ReportData, locale: UiLocale): string {
   const t = (key: MessageKey, params?: Record<string, string | number>): string => escapeHtml(translate(locale, key, params));
-  const summary = summarize(data.items);
+  const summary = summarize(data.items, data.liveRemoved);
   const date = new Date(data.generatedAt).toLocaleString(locale === 'uz' ? 'uz-Latn' : locale);
 
   const rows = data.items

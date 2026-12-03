@@ -27,7 +27,7 @@ export interface RouterOptions {
 }
 
 export function isExtensionPageSender(sender: MessageSender, extensionId: string): boolean {
-  return sender.tab === undefined && typeof sender.url === 'string' && sender.url.startsWith(`chrome-extension://${extensionId}/`);
+  return typeof sender.url === 'string' && sender.url.startsWith(`chrome-extension://${extensionId}/`);
 }
 
 export async function handleRequest(

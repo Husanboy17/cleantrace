@@ -73,6 +73,11 @@ export const uz: Record<MessageKey, string> = {
   'review.safetyTitle': 'Avval xavfsizlik',
   'review.safetyBody': 'CleanTrace ataylab sekin, xuddi odamdek ishlaydi. "{preset}" darajasida bu taxminan {duration} oladi.',
   'review.warnings': 'Arxiv bo‘yicha eslatmalar',
+  'review.liveCard': 'Jonli tekshiriladi',
+  'review.liveNote': 'Tez jonli skan oldindan hech narsani sanamaydi. CleanTrace bu bo‘limlarni Instagram’da ochib, tanlangan akkauntlarga tegishli topganini o‘chiradi. Haqiqiy son yakuniy hisobotda chiqadi.',
+  'review.liveRow': 'Tozalash paytida jonli tekshiriladi',
+  'review.showAreas': 'Bo‘limlarni ko‘rsatish ({count})',
+  'review.safetyBodyLive': 'CleanTrace ataylab sekin, xuddi odamdek ishlaydi ("{preset}" darajasi). Vaqt nechta narsa topilishiga bog‘liq.',
   'review.start': 'Tozalashni boshlash',
   'review.back': 'Orqaga',
 

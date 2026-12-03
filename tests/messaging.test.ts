@@ -118,6 +118,8 @@ describe('request router', () => {
     const fromPanel = { id: EXTENSION_ID, url: `chrome-extension://${EXTENSION_ID}/src/sidepanel/index.html` };
     expect(await handleRequest(createRequest('getStatus', {}, 'f'), fromPanel, handlers, options)).toMatchObject({ ok: true });
     expect(await handleRequest(createRequest('ping', {}, 'g'), fromContent, handlers, options)).toMatchObject({ ok: true });
+    const panelInTab = { ...fromPanel, tab: { id: 4 } as chrome.tabs.Tab };
+    expect(await handleRequest(createRequest('getStatus', {}, 'h'), panelInTab, handlers, options)).toMatchObject({ ok: true });
   });
 
   it('refuses to send handler output that breaks the response schema', async () => {

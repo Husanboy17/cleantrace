@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { UTF8_BOM, buildCsv, buildHtmlReport, escapeCsvCell, escapeHtml, summarize } from '@/core/report/exporter';
 import { estimateDurationMs } from '@/core/report/estimate';
 import type { TraceItem } from '@/core/parser/types';
+import { buildLiveItems, countLiveRemovals, DEFAULT_LIVE_AREAS, isLiveItem } from '@/core/engine/liveItems';
 
 function item(overrides: Partial<TraceItem> = {}): TraceItem {
   return {
@@ -124,5 +125,31 @@ describe('duration estimate', () => {
 
   it('is slower on safer presets', () => {
     expect(estimateDurationMs({ ...base, items: 20, preset: 'ultraSafe' })).toBeGreaterThan(estimateDurationMs({ ...base, items: 20, preset: 'balanced' }));
+  });
+});
+
+describe('live scan counts', () => {
+  it('does not queue the open DM chat by default', () => {
+    expect(DEFAULT_LIVE_AREAS).toEqual(['comment', 'like']);
+  });
+
+  it('sums what live sweeps actually removed from audit notes', () => {
+    const logs = [
+      { action: 'note', message: 'live:comments:cleaned:2' },
+      { action: 'note', message: 'live:likes:cleaned:2' },
+      { action: 'note', message: 'rate_limited:http_429:level1' },
+      { action: 'status_change', message: 'live:comments:cleaned:9' },
+      { action: 'note', message: null },
+    ];
+    expect(countLiveRemovals(logs)).toBe(4);
+  });
+
+  it('reports real removals instead of one per live placeholder', () => {
+    const live = buildLiveItems('job-1', ['target.user'], ['comment', 'like']).map((i) => ({ ...i, status: 'cleaned' as const }));
+    expect(live.every(isLiveItem)).toBe(true);
+    expect(summarize(live)).toEqual({ cleaned: 0, unavailable: 0, failedOrSkipped: 0, total: 0 });
+    expect(summarize(live, 4)).toMatchObject({ cleaned: 4 });
+    const failed = { ...live[0]!, status: 'failed' as const };
+    expect(summarize([failed, item()], 3)).toEqual({ cleaned: 4, unavailable: 0, failedOrSkipped: 1, total: 2 });
   });
 });

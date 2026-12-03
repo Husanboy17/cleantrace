@@ -73,6 +73,11 @@ export const ru: Record<MessageKey, string> = {
   'review.safetyTitle': 'Безопасность прежде всего',
   'review.safetyBody': 'CleanTrace специально работает медленно, как человек. На уровне «{preset}» это займёт примерно {duration}.',
   'review.warnings': 'Замечания по архиву',
+  'review.liveCard': 'Проверяется вживую',
+  'review.liveNote': 'Быстрое живое сканирование ничего не считает заранее. CleanTrace открывает эти разделы в Instagram и удаляет найденное для выбранных аккаунтов. Точное число появится в итоговом отчёте.',
+  'review.liveRow': 'Будет проверено вживую во время очистки',
+  'review.showAreas': 'Показать разделы ({count})',
+  'review.safetyBodyLive': 'CleanTrace работает медленно, как человек (уровень «{preset}»). Время зависит от количества найденного.',
   'review.start': 'Начать очистку',
   'review.back': 'Назад',
 

@@ -6,7 +6,8 @@ import type { AlarmScheduler } from '@/shared/utils/alarms';
 import type { StepOutcome, StepTarget, StrategyId } from '@/shared/messaging/protocol';
 
 export const RESUME_ALARM_NAME = 'cleantrace.resume';
-export const LIVE_ITEM_PREFIX = 'live_';
+export { LIVE_ITEM_PREFIX } from '@/core/engine/liveItems';
+import { LIVE_ITEM_PREFIX } from '@/core/engine/liveItems';
 const MAX_NAVIGATIONS_PER_STEP = 3;
 
 export interface OrchestratorStore {

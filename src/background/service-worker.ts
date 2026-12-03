@@ -1,4 +1,4 @@
-import { broadcastEvent, createRequestListener, type EventPayload } from '@/shared/messaging';
+import { broadcastEvent, createRequestListener, type EventPayload, type SettingsView } from '@/shared/messaging';
 import { SelectorRegistry } from '@/shared/selectors';
 import { chromeLocalStorage } from '@/shared/utils/storage';
 import { chromeAlarmScheduler } from '@/shared/utils/alarms';
@@ -19,11 +19,27 @@ function telemetry(): EventPayload<'telemetry'> {
   return engine.telemetry(rateLimiter.snapshot());
 }
 
+function settingsView(): SettingsView {
+  const settings = rateLimiter.settings;
+  return {
+    preset: settings.preset,
+    hourlyLimit: settings.hourlyLimit,
+    dailyLimit: settings.dailyLimit,
+    riskAcknowledged: settings.riskAcknowledged,
+    selectorVersion: selectors.current.version,
+    selectorSource: selectors.currentSource,
+    selectorEndpointConfigured: selectors.isEndpointConfigured,
+  };
+}
+
+let storePromise: Promise<TraceStore> | null = null;
+
 const ready = (async () => {
   await Promise.all([selectors.loadCached(), rateLimiter.load()]);
   await engine.restore();
   engine.subscribe(() => void broadcastEvent('telemetry', telemetry(), [...connectedTabs.keys()]));
-  const store = await TraceStore.open();
+  storePromise = TraceStore.open();
+  const store = await storePromise;
   return new Orchestrator({ store, limiter: rateLimiter, machine: engine, tabs: createChromeTabDriver(), alarms: chromeAlarmScheduler });
 })();
 
@@ -71,6 +87,7 @@ chrome.runtime.onMessage.addListener(
       getSelectorConfig: () => selectors.current,
       startJob: async ({ jobId }) => {
         const orchestrator = await ready;
+        if (rateLimiter.snapshot().autoPaused) await rateLimiter.resumeFromAutoPause();
         runInBackground(orchestrator.start(jobId));
         return { state: engine.state };
       },
@@ -81,6 +98,30 @@ chrome.runtime.onMessage.addListener(
       emergencyStop: async () => {
         await (await ready).emergencyStop();
         return { state: engine.state };
+      },
+      getSettings: async () => {
+        await ready;
+        return settingsView();
+      },
+      updateSettings: async ({ acknowledgeRisk, ...patch }) => {
+        await ready;
+        await rateLimiter.updateSettings(patch, acknowledgeRisk);
+        void broadcastEvent('telemetry', telemetry(), [...connectedTabs.keys()]);
+        return settingsView();
+      },
+      refreshSelectors: async () => {
+        await ready;
+        const result = await selectors.refresh();
+        return { ok: result.ok, version: selectors.current.version, reason: result.ok ? null : result.reason };
+      },
+      wipeAllData: async () => {
+        const orchestrator = await ready;
+        await orchestrator.emergencyStop();
+        await (await storePromise)?.purgeAllData();
+        await chrome.storage.local.clear();
+        await chrome.alarms.clearAll();
+        await Promise.all([rateLimiter.reset(), engine.reset(), selectors.resetToBundled()]);
+        return { wiped: true };
       },
       contentReady: ({ url }, sender) => {
         const tabId = sender.tab?.id;

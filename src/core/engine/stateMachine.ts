@@ -83,11 +83,13 @@ export interface TelemetrySnapshot {
   cooldownEndsAt: number | null;
   hourlyUsed: number;
   hourlyLimit: number;
+  autoPaused: boolean;
 }
 
 export interface RateUsage {
   hourlyUsed: number;
   hourlyLimit: number;
+  autoPaused?: boolean;
 }
 
 export type TelemetryListener = (snapshot: EngineCheckpoint) => void;
@@ -196,6 +198,13 @@ export class EngineStateMachine {
     return true;
   }
 
+  /** Forgets any job and returns to IDLE regardless of the current state (used by the privacy wipe). */
+  async reset(): Promise<void> {
+    this.checkpoint = emptyCheckpoint(this.now());
+    await this.persist();
+    this.emit();
+  }
+
   /** Releases the in-flight item without counting it (it returns to the queue, e.g. after a rate limit). */
   async abandonItem(itemId?: string): Promise<void> {
     if (this.checkpoint.currentItemId === null) return;
@@ -244,5 +253,6 @@ export function buildTelemetry(checkpoint: EngineCheckpoint, usage: RateUsage, n
     cooldownEndsAt: checkpoint.cooldownEndsAt,
     hourlyUsed: usage.hourlyUsed,
     hourlyLimit: usage.hourlyLimit,
+    autoPaused: usage.autoPaused ?? false,
   };
 }

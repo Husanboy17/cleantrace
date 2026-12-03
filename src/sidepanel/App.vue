@@ -85,6 +85,10 @@ const currentIndex = computed(() => STEP_INDEX[step.value]);
       {{ error ?? t('error.generic', { error: engine.error.value ?? '' }) }}
     </p>
 
+    <p v-if="step === 'run' && engine.notice.value" role="alert" class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+      {{ t(`notice.${engine.notice.value}`) }}
+    </p>
+
     <SetupStep v-if="step === 'setup'" @ready="onReady" />
     <ReviewStep v-else-if="step === 'review' && jobId" :key="jobId" :job-id="jobId" @back="reset" @start="start" />
     <RunStep

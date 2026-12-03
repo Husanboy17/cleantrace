@@ -312,9 +312,9 @@ describe('dmUnsender', () => {
   });
 });
 
-function postPage(options: { liked?: boolean; unavailable?: boolean; repost?: 'on' | 'off' | null } = {}) {
+function postPage(options: { liked?: boolean; unavailable?: boolean | string; repost?: 'on' | 'off' | null } = {}) {
   if (options.unavailable) {
-    mount(h('main', {}, h('h2', {}, "Sorry, this page isn't available.")));
+    mount(h('main', {}, h('h2', {}, typeof options.unavailable === 'string' ? options.unavailable : "Sorry, this page isn't available.")));
     return;
   }
   const like = h('button', {}, h('svg', { 'aria-label': options.liked ? 'Unlike' : 'Like' }));
@@ -353,6 +353,8 @@ describe('likesCleaner', () => {
     postPage({ liked: false });
     expect(await strategy.execute(target({ category: 'like', sourceUrl: url }), 'archive', context('/p/AAA111/'))).toEqual({ status: 'already_gone' });
     postPage({ unavailable: true });
+    expect(await strategy.execute(target({ category: 'like', sourceUrl: url }), 'archive', context('/p/AAA111/'))).toEqual({ status: 'already_gone' });
+    postPage({ unavailable: 'User not found' });
     expect(await strategy.execute(target({ category: 'like', sourceUrl: url }), 'archive', context('/p/AAA111/'))).toEqual({ status: 'already_gone' });
   });
 

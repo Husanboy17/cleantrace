@@ -22,6 +22,12 @@ export type RequestHandlers = { [K in RequestType]?: RequestHandler<K> };
 
 export interface RouterOptions {
   extensionId: string;
+  /** Requests that only extension pages (side panel) may send; content scripts are refused. */
+  extensionPagesOnly?: ReadonlySet<RequestType>;
+}
+
+export function isExtensionPageSender(sender: MessageSender, extensionId: string): boolean {
+  return sender.tab === undefined && typeof sender.url === 'string' && sender.url.startsWith(`chrome-extension://${extensionId}/`);
 }
 
 export async function handleRequest(
@@ -42,6 +48,10 @@ export async function handleRequest(
   const request = parsed.data;
   if (sender.id !== options.extensionId) {
     return createErrorResponse(request.id, request.type, 'UNAUTHORIZED_SENDER', 'Sender is not this extension');
+  }
+
+  if (options.extensionPagesOnly?.has(request.type) && !isExtensionPageSender(sender, options.extensionId)) {
+    return createErrorResponse(request.id, request.type, 'UNAUTHORIZED_SENDER', 'Only extension pages may send this request');
   }
 
   const handler = handlers[request.type] as RequestHandler<RequestType> | undefined;

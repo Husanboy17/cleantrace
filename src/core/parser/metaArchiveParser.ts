@@ -53,6 +53,8 @@ interface PendingFile {
   read: () => Promise<string>;
 }
 
+export const MAX_ZIP_ENTRIES = 200_000;
+
 const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 function sortByKind(files: PendingFile[]): PendingFile[] {
@@ -73,6 +75,7 @@ async function listFiles(source: ArchiveSource, warnings: string[]): Promise<Pen
 
   if (source.type === 'zip') {
     const zip = await JSZip.loadAsync(source.data);
+    if (Object.keys(zip.files).length > MAX_ZIP_ENTRIES) throw new Error(`Archive has more than ${MAX_ZIP_ENTRIES} entries`);
     zip.forEach((path, entry) => {
       if (!entry.dir) consider(path, () => entry.async('string'));
     });
@@ -133,8 +136,12 @@ export async function parseMetaArchive(source: ArchiveSource, options: ParseOpti
   const matched: Array<{ record: CandidateRecord; path: string; target: string; reason: MatchReason }> = [];
   let filesScanned = 0;
 
-  for (const [index, file] of files.entries()) {
-    report({ phase: 'scanning', processedFiles: index, totalFiles: files.length, currentPath: file.path });
+  const totalFiles = files.length;
+  // Files are consumed from the queue so each entry's reader (and with it the ZIP slice and the
+  // decoded JSON text) becomes unreachable right after use instead of living until the end.
+  for (let index = 0; files.length > 0; index++) {
+    const file = files.shift() as PendingFile;
+    report({ phase: 'scanning', processedFiles: index, totalFiles, currentPath: file.path });
     let json: unknown;
     try {
       json = decodeMojibakeDeep(JSON.parse(await file.read()) as unknown);
@@ -218,7 +225,7 @@ export async function parseMetaArchive(source: ArchiveSource, options: ParseOpti
     if (counts) counts[record.category]++;
   }
 
-  report({ phase: 'done', processedFiles: files.length, totalFiles: files.length, currentPath: null });
+  report({ phase: 'done', processedFiles: totalFiles, totalFiles, currentPath: null });
 
   return {
     items,

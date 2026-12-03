@@ -166,6 +166,7 @@ export const eventDefinitions = {
   tabConnected: z.object({ tabId: TabIdSchema, url: InstagramUrlSchema }).strict(),
   tabDisconnected: z.object({ tabId: TabIdSchema }).strict(),
   telemetry: TelemetrySchema,
+  notice: z.object({ kind: z.enum(['tab_closed', 'navigated_away']), jobId: z.string().nullable() }).strict(),
 } as const;
 
 export type RequestType = keyof typeof requestDefinitions;

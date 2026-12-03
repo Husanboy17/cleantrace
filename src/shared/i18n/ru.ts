@@ -133,6 +133,9 @@ export const ru: Record<MessageKey, string> = {
   'pill.resume': 'Продолжить',
   'pill.stop': 'Стоп',
 
+  'notice.tab_closed': 'Вкладка Instagram была закрыта, поэтому очистка приостановлена. Нажмите «Продолжить», чтобы продолжить в новой вкладке.',
+  'notice.navigated_away': 'Вы ушли со страницы во вкладке Instagram, поэтому очистка приостановлена, чтобы не нажать что-то не то. Нажмите «Продолжить», когда будете готовы.',
+
   'error.generic': 'Что-то пошло не так: {error}',
   'duration.minutes': '{minutes} мин',
   'duration.hours': '{hours} ч {minutes} мин',

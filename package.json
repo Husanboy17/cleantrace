@@ -1,6 +1,6 @@
 {
   "name": "cleantrace",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Local-first Chrome extension (MV3) to audit and remove your own Instagram traces linked to a target @username.",
   "type": "module",
@@ -10,7 +10,9 @@
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "icons": "node scripts/generate-icons.mjs"
+    "icons": "node scripts/generate-icons.mjs",
+    "audit:security": "node scripts/security-audit.mjs",
+    "package": "npm run build && node scripts/security-audit.mjs && node scripts/package-extension.mjs"
   },
   "engines": {
     "node": ">=20.19.0"

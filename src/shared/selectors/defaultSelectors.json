@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "updatedAt": "2026-12-03",
   "keywords": {
     "select": {
@@ -131,17 +131,24 @@
         "Message unavailable",
         "This content is no longer available",
         "Sorry, this page isn't available",
-        "Post unavailable"
+        "Post unavailable",
+        "User not found",
+        "Page not found",
+        "This account has been deleted"
       ],
       "ru": [
         "Сообщение недоступно",
         "Этот контент больше недоступен",
-        "К сожалению, эта страница недоступна"
+        "К сожалению, эта страница недоступна",
+        "Пользователь не найден",
+        "Страница не найдена"
       ],
       "uz": [
         "Xabar mavjud emas",
         "Bu kontent endi mavjud emas",
-        "Kechirasiz, bu sahifa mavjud emas"
+        "Kechirasiz, bu sahifa mavjud emas",
+        "Foydalanuvchi topilmadi",
+        "Sahifa topilmadi"
       ]
     }
   },

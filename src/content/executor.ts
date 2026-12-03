@@ -40,6 +40,8 @@ export class StepExecutor {
     };
     try {
       return await STRATEGIES[strategyId].execute(target, mode, ctx);
+    } catch (error) {
+      return { status: 'failed', reason: error instanceof Error ? error.message.slice(0, 300) : 'Unexpected error' };
     } finally {
       this.controller = null;
     }

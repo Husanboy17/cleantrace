@@ -20,6 +20,9 @@ const error = ref<string | null>(null);
 const liveAreas = ref<ScanArea[]>(['comment', 'like']);
 const ownInput = ref('');
 const maxPosts = ref(12);
+const maxItems = ref(200);
+const method = ref<'activity' | 'profile'>('activity');
+const ITEM_LIMITS = [100, 200, 500] as const;
 const starting = ref(false);
 const SCAN_AREAS: readonly ScanArea[] = ['comment', 'like'];
 const POST_LIMITS = [6, 12, 24, 48] as const;
@@ -76,7 +79,7 @@ async function buildFromArchive(): Promise<void> {
 
 async function buildLive(): Promise<void> {
   if (targets.value.length === 0) return void (error.value = t('setup.targetInvalid'));
-  if (!ownUsername.value) return void (error.value = t('setup.ownUsernameInvalid'));
+  if (method.value === 'profile' && !ownUsername.value) return void (error.value = t('setup.ownUsernameInvalid'));
   if (liveAreas.value.length === 0) return void (error.value = t('setup.liveNone'));
   starting.value = true;
   try {
@@ -84,7 +87,14 @@ async function buildLive(): Promise<void> {
     const jobId = createId();
     const store = await getStore();
     await store.createJob(jobId, targets.value);
-    const { started } = await sendRequest('startLiveScan', { jobId, ownUsername: ownUsername.value, areas: [...liveAreas.value], maxPosts: maxPosts.value });
+    const { started } = await sendRequest('startLiveScan', {
+      jobId,
+      ownUsername: ownUsername.value,
+      areas: [...liveAreas.value],
+      maxPosts: maxPosts.value,
+      maxItems: maxItems.value,
+      method: method.value,
+    });
     if (!started) throw new Error('busy');
     emit('scanning', jobId);
   } catch (e) {
@@ -174,8 +184,16 @@ async function buildLive(): Promise<void> {
     </div>
 
     <div v-else class="space-y-3">
-      <p class="text-sm text-slate-600 dark:text-slate-300">{{ t('setup.liveIntro') }}</p>
-      <label class="block space-y-1 text-sm">
+      <fieldset class="space-y-1.5 text-sm">
+        <label v-for="m in (['activity', 'profile'] as const)" :key="m" class="flex items-start gap-2">
+          <input v-model="method" type="radio" :value="m" class="mt-1 accent-teal-600" />
+          <span>
+            <span class="block font-medium">{{ t(m === 'activity' ? 'setup.methodActivity' : 'setup.methodProfile') }}</span>
+            <span class="block text-xs text-slate-500">{{ t(m === 'activity' ? 'setup.methodActivityHint' : 'setup.liveIntro') }}</span>
+          </span>
+        </label>
+      </fieldset>
+      <label v-if="method === 'profile'" class="block space-y-1 text-sm">
         <span class="font-medium">{{ t('setup.ownUsername') }}</span>
         <input
           v-model="ownInput"
@@ -191,7 +209,13 @@ async function buildLive(): Promise<void> {
         <input v-model="liveAreas" type="checkbox" :value="area" class="accent-teal-600" />
         {{ t(liveLabels[area]) }}
       </label>
-      <label class="flex items-center justify-between gap-2 text-sm">
+      <label v-if="method === 'activity'" class="flex items-center justify-between gap-2 text-sm">
+        <span>{{ t('setup.maxItems') }}</span>
+        <select v-model.number="maxItems" class="rounded-lg border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700">
+          <option v-for="n in ITEM_LIMITS" :key="n" :value="n">{{ n }}</option>
+        </select>
+      </label>
+      <label v-else class="flex items-center justify-between gap-2 text-sm">
         <span>{{ t('setup.maxPosts') }}</span>
         <select v-model.number="maxPosts" class="rounded-lg border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700">
           <option v-for="n in POST_LIMITS" :key="n" :value="n">{{ n }}</option>
@@ -199,7 +223,7 @@ async function buildLive(): Promise<void> {
       </label>
       <button
         type="button"
-        :disabled="!targets.length || !ownUsername || starting"
+        :disabled="!targets.length || (method === 'profile' && !ownUsername) || starting"
         class="w-full rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
         @click="buildLive"
       >

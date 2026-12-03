@@ -104,6 +104,7 @@ export function toStepRequest(item: TraceItem): StepRequest | null {
       timestamp: item.timestamp,
       previewText: item.previewText.slice(0, 500),
       authorUsername: item.authorUsername ?? null,
+      thumbnailKey: item.thumbnailKey ?? null,
     },
   };
 }

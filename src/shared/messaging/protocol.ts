@@ -49,7 +49,7 @@ const PostPathSchema = z.string().regex(/^\/(?:p|reel|tv)\/[A-Za-z0-9_-]{1,64}\/
 
 export const DiagnosticsSchema = z
   .object({
-    step: z.enum(['profile', 'post']),
+    step: z.enum(['profile', 'post', 'activityComments', 'activityLikes']),
     path: z.string().max(300),
     probes: z.record(z.string().max(40), Count),
     labels: z.array(z.string().max(80)).max(60),
@@ -61,6 +61,8 @@ export type Diagnostics = z.infer<typeof DiagnosticsSchema>;
 export const ScanRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('profile'), targetUsername: UsernameSchema, maxPosts: z.number().int().min(1).max(100) }).strict(),
   z.object({ kind: z.literal('post'), ownUsername: UsernameSchema, wantLike: z.boolean(), wantComments: z.boolean() }).strict(),
+  z.object({ kind: z.literal('activityComments'), targets: z.array(UsernameSchema).min(1).max(20), maxItems: z.number().int().min(1).max(500) }).strict(),
+  z.object({ kind: z.literal('activityLikes'), targetUsername: UsernameSchema, maxItems: z.number().int().min(1).max(500) }).strict(),
 ]);
 export type ScanRequest = z.infer<typeof ScanRequestSchema>;
 
@@ -76,7 +78,21 @@ export const ScanResponseSchema = z.discriminatedUnion('status', [
       diagnostics: DiagnosticsSchema,
     })
     .strict(),
-  z.object({ status: z.literal('unavailable'), reason: z.enum(['private', 'not_found']), diagnostics: DiagnosticsSchema }).strict(),
+  z
+    .object({
+      status: z.literal('activityComments'),
+      comments: z.array(z.object({ target: UsernameSchema, text: z.string().max(500) }).strict()).max(500),
+      diagnostics: DiagnosticsSchema,
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal('activityLikes'),
+      likes: z.array(z.object({ thumbnailUrl: z.url().max(2048).refine((v) => v.startsWith('https://')), key: z.string().min(1).max(200) }).strict()).max(500),
+      diagnostics: DiagnosticsSchema,
+    })
+    .strict(),
+  z.object({ status: z.literal('unavailable'), reason: z.enum(['private', 'not_found', 'filter_failed']), diagnostics: DiagnosticsSchema }).strict(),
   z.object({ status: z.literal('rate_limited'), signal: RateLimitSignalSchema }).strict(),
   z.object({ status: z.literal('failed'), reason: z.string().max(300) }).strict(),
   z.object({ status: z.literal('aborted') }).strict(),
@@ -89,7 +105,7 @@ export type ScanArea = z.infer<typeof ScanAreaSchema>;
 export const ScanProgressSchema = z
   .object({
     jobId: z.string().min(1).max(128),
-    phase: z.enum(['profile', 'posts', 'done', 'stopped', 'error']),
+    phase: z.enum(['profile', 'posts', 'activity', 'done', 'stopped', 'error']),
     visited: Count,
     total: Count,
     found: z.object({ comment: Count, like: Count }).strict(),
@@ -111,6 +127,7 @@ export const StepTargetSchema = z
     timestamp: z.number().int().nullable(),
     previewText: z.string().max(500),
     authorUsername: UsernameSchema.nullable().optional(),
+    thumbnailKey: z.string().min(1).max(200).nullable().optional(),
   })
   .strict();
 
@@ -216,9 +233,11 @@ export const requestDefinitions = {
     request: z
       .object({
         jobId: z.string().min(1).max(128),
-        ownUsername: UsernameSchema,
+        ownUsername: UsernameSchema.nullable(),
         areas: z.array(ScanAreaSchema).min(1).max(2),
         maxPosts: z.number().int().min(1).max(100),
+        maxItems: z.number().int().min(1).max(500),
+        method: z.enum(['activity', 'profile']),
       })
       .strict(),
     response: z.object({ started: z.boolean() }).strict(),

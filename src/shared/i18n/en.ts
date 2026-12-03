@@ -167,6 +167,12 @@ export const en = {
   'diag.export': "Download debug report",
   'diag.empty': "No diagnostics recorded.",
   'diag.privacy': "The report contains post links, the target username and element counts. It does not contain comment text, your username or any password.",
+  'setup.methodActivity': "Through “Your activity” (fast)",
+  'setup.methodActivityHint': "Reads your own Comments and Likes lists in Instagram’s “Your activity” and keeps only those on the target’s posts. Only reads until you choose.",
+  'setup.methodProfile': "Through the target’s posts (slow)",
+  'setup.maxItems': "How many entries to read per list",
+  'scan.activity': "Reading “Your activity”: {visited} of {total} lists",
+  'review.likeTile': "Liked post of @{target}",
 } as const;
 
 export type MessageKey = keyof typeof en;

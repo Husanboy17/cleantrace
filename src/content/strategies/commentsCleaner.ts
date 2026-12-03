@@ -5,7 +5,8 @@ import { checkAbort, confirmIfAsked, findAction, guarded, pageUnavailable, waitF
 import { normalizePath } from './matching';
 import type { CleanerStrategy, StepOutcome, StepTarget, StrategyContext } from './types';
 
-export const COMMENTS_ACTIVITY_URL = 'https://www.instagram.com/your_activity/interactions/comments/';
+export { COMMENTS_ACTIVITY_URL } from '@/shared/instagramUrls';
+import { COMMENTS_ACTIVITY_URL } from '@/shared/instagramUrls';
 const POST_PATH = /^\/(?:[^/]+\/)?(?:p|reel|tv)\/[^/]+\/?$/i;
 
 function sameText(a: string, b: string): boolean {

@@ -169,4 +169,10 @@ export const uz: Record<MessageKey, string> = {
   'diag.export': "Debug hisobotini yuklab olish",
   'diag.empty': "Diagnostika ma’lumoti yo‘q.",
   'diag.privacy': "Hisobotda post havolalari, nishon username va sahifadagi elementlar soni bor. Komment matni, sizning username’ingiz va parol yo‘q.",
+  'setup.methodActivity': "“Your activity” orqali (tez)",
+  'setup.methodActivityHint': "Instagram’dagi “Your activity” bo‘limidan o‘zingizning Kommentlar va Layklar ro‘yxatini o‘qib, faqat nishon postlaridagilarini ajratadi. Siz tanlamaguningizcha faqat o‘qiydi.",
+  'setup.methodProfile': "Nishonning postlari orqali (sekin)",
+  'setup.maxItems': "Har bir ro‘yxatdan nechta yozuv o‘qilsin",
+  'scan.activity': "“Your activity” o‘qilmoqda: {total} ta ro‘yxatdan {visited} tasi",
+  'review.likeTile': "@{target} postiga bosilgan layk",
 };

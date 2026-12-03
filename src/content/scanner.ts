@@ -2,6 +2,7 @@ import type { Diagnostics, ScanRequest, ScanResponse } from '@/shared/messaging/
 import { normalizeText, query, queryAll, safeClick, textContainsKeyword, closestInteractive } from './dom/helpers';
 import { checkAbort, keywords, rateLimitOutcome, waitFor } from './strategies/common';
 import { StepAbortedError, type StrategyContext } from './strategies/types';
+import { scanActivityComments, scanActivityLikes } from './activityScan';
 
 const POST_PATH_RE = /\/(p|reel|tv)\/([A-Za-z0-9_-]{1,64})(?:\/|$)/;
 const MAX_LABELS = 60;
@@ -207,7 +208,16 @@ export async function scanPost(request: Extract<ScanRequest, { kind: 'post' }>, 
 
 export async function runScan(request: ScanRequest, ctx: StrategyContext): Promise<ScanResponse> {
   try {
-    return request.kind === 'profile' ? await scanProfile(request, ctx) : await scanPost(request, ctx);
+    switch (request.kind) {
+      case 'profile':
+        return await scanProfile(request, ctx);
+      case 'post':
+        return await scanPost(request, ctx);
+      case 'activityComments':
+        return await scanActivityComments(request, ctx);
+      case 'activityLikes':
+        return await scanActivityLikes(request, ctx);
+    }
   } catch (error) {
     if (error instanceof StepAbortedError || ctx.signal.aborted) return { status: 'aborted' };
     return { status: 'failed', reason: error instanceof Error ? error.message.slice(0, 300) : 'Unknown error' };

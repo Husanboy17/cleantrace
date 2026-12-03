@@ -1,6 +1,6 @@
 {
   "name": "cleantrace",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Local-first Chrome extension (MV3) to audit and remove your own Instagram traces linked to a target @username.",
   "type": "module",

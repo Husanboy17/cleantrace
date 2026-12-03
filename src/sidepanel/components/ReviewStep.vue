@@ -74,7 +74,7 @@ function toggleAll(): void {
 
 function describe(item: TraceItem): string {
   if (isLiveItem(item)) return t('review.liveRow');
-  if (item.sourcePath === 'live_scan' && item.category === 'like') return t('review.likeRow');
+  if (item.sourcePath === 'live_scan' && item.category === 'like') return item.thumbnailKey ? t('review.likeTile', { target: item.targetUsername }) : t('review.likeRow');
   return item.previewText || item.sourceUrl || item.threadTitle || `@${item.targetUsername}`;
 }
 
@@ -117,6 +117,7 @@ async function start(): Promise<void> {
           <li v-for="item in items" :key="item.id" class="border-t border-slate-100 dark:border-slate-800/60">
             <label class="flex items-start gap-2 px-3 py-2 text-xs">
               <input type="checkbox" class="mt-0.5 accent-teal-600" :checked="!excluded.has(item.id)" @change="toggle(item.id)" />
+              <img v-if="item.thumbnailUrl" :src="item.thumbnailUrl" alt="" referrerpolicy="no-referrer" loading="lazy" class="h-14 w-14 shrink-0 rounded-md object-cover" />
               <span class="min-w-0 flex-1">
                 <span class="block font-medium text-slate-500">{{ t(`category.${item.category}` as MessageKey) }} · @{{ item.targetUsername }}<template v-if="item.threadTitle"> · {{ item.threadTitle }}</template></span>
                 <span class="block" :class="scanJob ? 'break-words' : 'truncate'">{{ describe(item) }}</span>

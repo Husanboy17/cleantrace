@@ -1,11 +1,12 @@
 import { closestInteractive, query, safeClick } from '../dom/helpers';
 import { findPostLike } from '../scanner';
-import { cleanActivityPage, isOnPath } from './activityBatch';
+import { cleanActivityPage, isOnPath, unlikeFilteredTile } from './activityBatch';
 import { guarded, pageUnavailable, waitFor } from './common';
 import { normalizePath } from './matching';
 import type { CleanerStrategy, StepOutcome, StepTarget, StrategyContext } from './types';
 
-export const LIKES_ACTIVITY_URL = 'https://www.instagram.com/your_activity/interactions/likes/';
+export { LIKES_ACTIVITY_URL } from '@/shared/instagramUrls';
+import { LIKES_ACTIVITY_URL } from '@/shared/instagramUrls';
 
 function postRoot(ctx: StrategyContext): ParentNode {
   return query(ctx.doc, ctx.config, 'mainContent')[0] ?? ctx.doc;
@@ -30,6 +31,10 @@ export const likesCleaner: CleanerStrategy = {
   id: 'likes',
   canRunOn: (pathname) => isOnPath(pathname, LIKES_ACTIVITY_URL) || /^\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/[^/]+\/?$/i.test(pathname),
   execute(target, mode, ctx) {
+    if (target.thumbnailKey) {
+      if (!isOnPath(ctx.location.pathname, LIKES_ACTIVITY_URL)) return Promise.resolve({ status: 'needs_navigation', url: LIKES_ACTIVITY_URL });
+      return guarded(ctx, () => unlikeFilteredTile(target, ctx));
+    }
     if (mode === 'archive' && target.sourceUrl) {
       const wanted = normalizePath(target.sourceUrl);
       if (normalizePath(ctx.location.pathname) !== wanted) return Promise.resolve({ status: 'needs_navigation', url: target.sourceUrl });

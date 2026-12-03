@@ -138,6 +138,44 @@ describe('LiveScanner', () => {
   });
 });
 
+describe('LiveScanner, Your activity method', () => {
+  it('reads the comments list once and the likes list per target, storing what matched', async () => {
+    const { tabs, visited } = fakeTabs({
+      '/your_activity/interactions/comments/': (req) => {
+        expect(req).toEqual({ kind: 'activityComments', targets: ['target.user'], maxItems: 200 });
+        return { status: 'activityComments', comments: [{ target: 'target.user', text: 'zo‘r' }], diagnostics: diag('activityComments', '/your_activity/interactions/comments/') };
+      },
+      '/your_activity/interactions/likes/': () => ({
+        status: 'activityLikes',
+        likes: [{ thumbnailUrl: 'https://scontent.cdninstagram.com/v/AAA_n.jpg', key: 'AAA_n.jpg' }],
+        diagnostics: diag('activityLikes', '/your_activity/interactions/likes/'),
+      }),
+    });
+    const result = await scanner(tabs).scan({ ...options, areas: [...options.areas], ownUsername: null, method: 'activity', maxItems: 200 });
+    expect(visited).toEqual(['/your_activity/interactions/comments/', '/your_activity/interactions/likes/']);
+    expect(result).toMatchObject({ phase: 'done', visited: 2, total: 2, found: { comment: 1, like: 1 } });
+
+    const items = await store.getItemsByJob('job-1');
+    const like = items.find((i) => i.category === 'like')!;
+    expect(like).toMatchObject({ thumbnailKey: 'AAA_n.jpg', sourceUrl: null, targetUsername: 'target.user' });
+    expect(toStepRequest(like)).toMatchObject({ strategy: 'likes', mode: 'archive', target: { thumbnailKey: 'AAA_n.jpg' } });
+    expect(items.find((i) => i.category === 'comment')).toMatchObject({ previewText: 'zo‘r', sourceUrl: null, authorUsername: null });
+  });
+
+  it('records a failed author filter for the debug report', async () => {
+    const { tabs } = fakeTabs({
+      '/your_activity/interactions/likes/': () => ({
+        status: 'unavailable',
+        reason: 'filter_failed',
+        diagnostics: { ...diag('activityLikes', '/your_activity/interactions/likes/'), notes: ['author filter failed at sort_filter_button'] },
+      }),
+    });
+    const result = await scanner(tabs).scan({ ...options, areas: ['like'], ownUsername: null, method: 'activity', maxItems: 100 });
+    expect(result).toMatchObject({ phase: 'done', found: { like: 0 } });
+    expect(parseDiagnosticNotes(await store.getAuditLogs('job-1'))).toMatchObject([{ status: 'unavailable', reason: 'filter_failed' }]);
+  });
+});
+
 describe('debug report', () => {
   it('includes diagnostics and outcomes but never comment text or the own handle', async () => {
     const { tabs } = fakeTabs({

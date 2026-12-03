@@ -44,7 +44,13 @@ async function stop(): Promise<void> {
         <div class="h-full bg-teal-600 transition-all" :style="{ width: `${finished ? 100 : percent}%` }" />
       </div>
       <p class="text-sm" role="status">
-        {{ !progress || progress.phase === 'profile' ? t('scan.profile') : t('scan.posts', { visited: progress.visited, total: progress.total }) }}
+        {{
+          !progress || progress.phase === 'profile'
+            ? t('scan.profile')
+            : progress.phase === 'activity'
+              ? t('scan.activity', { visited: progress.visited, total: progress.total })
+              : t('scan.posts', { visited: progress.visited, total: progress.total })
+        }}
       </p>
       <p class="text-sm font-medium">{{ t('scan.found', { comment: progress?.found.comment ?? 0, like: progress?.found.like ?? 0 }) }}</p>
     </div>

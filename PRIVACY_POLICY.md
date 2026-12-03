@@ -1,6 +1,6 @@
 # CleanTrace Privacy Policy
 
-_Last updated: 3 December 2026 · Applies to CleanTrace v1.0.3 and later_
+_Last updated: 3 December 2026 · Applies to CleanTrace v1.0.4 and later_
 
 CleanTrace is a Chrome extension that helps you find and remove **your own** Instagram activity (comments, shared posts in DMs, likes, reposts) related to a username you choose. It is built to work entirely on your computer.
 
@@ -27,7 +27,7 @@ The archive file itself is never uploaded anywhere and is released from memory a
 
 While a cleanup job is running, CleanTrace opens Instagram pages in a tab of your browser and clicks the same buttons you would click yourself (for example "Delete" or "Unlike"). It acts through your normal, already signed-in browser session. It does not read cookies or tokens and does not call any private Instagram API. It only works on `https://www.instagram.com/`.
 
-In **live scan** mode, CleanTrace reads your own "Your activity" lists (Comments and Likes) on Instagram, using Instagram's own author filter for likes, or, if you choose the slower method, opens the target account's recent posts one by one and reads, on each page, whether you liked it and which comments were written by the username you entered. This step only reads; nothing is changed until you tick items and start cleaning. The results stay in the extension's local storage.
+In **live scan** mode, CleanTrace reads your own "Your activity" comments list on Instagram, and opens your most recent likes from "Your activity" one by one (up to the number you choose) to see which posts belong to the target account. With the slower method it instead opens the target account's recent posts one by one and reads whether you liked them and which comments were written by the username you entered. This step only reads; nothing is changed until you tick items and start cleaning. The results stay in the extension's local storage.
 
 If something is not recognised, you can download a **debug report** (a JSON file) and choose to send it to the developer yourself. It contains page paths, element counts and the labels of Instagram's buttons and icons. It never contains comment text, your own username, passwords or cookies, and the extension never sends it anywhere on its own.
 

@@ -23,9 +23,6 @@ export interface TraceItem {
   errorReason: string | null;
   /** Set for items found by the live scan: the user's own handle, so deletion only touches their comment. */
   authorUsername?: string | null;
-  /** Liked tiles on the activity page carry no link, only a picture; its file name identifies the tile. */
-  thumbnailUrl?: string | null;
-  thumbnailKey?: string | null;
 }
 
 export type CategoryCounts = Record<TraceCategory, number>;

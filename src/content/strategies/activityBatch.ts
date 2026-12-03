@@ -1,17 +1,14 @@
 import { normalizeText, query, safeClick, waitForElement, waitForRemoval } from '../dom/helpers';
 import {
-  applyAuthorFilter,
   checkboxes,
   enterSelectMode,
   findByLabel,
-  gridItems,
   isSelected,
   overlayRoot,
   rowCommentText,
   rowFor,
   rowMentionsUser,
   scrollForMore,
-  thumbnailOf,
 } from '../activity';
 import { checkAbort, keywords, waitFor } from './common';
 import { matchRow, previewMatches } from './matching';
@@ -99,43 +96,6 @@ export async function cleanActivityPage(spec: ActivityPageSpec, target: StepTarg
   const count = removed.filter(Boolean).length;
   if (count === 0) return { status: 'failed', reason: 'Items are still present after the action' };
   return { status: 'cleaned', count };
-}
-
-function findTile(ctx: StrategyContext, key: string): HTMLElement | null {
-  return gridItems(ctx).find((item) => thumbnailOf(item)?.key === key) ?? null;
-}
-
-/** "Your activity" → Likes, filtered to the target's posts: select the tile with this picture, Unlike, confirm. */
-export async function unlikeFilteredTile(target: StepTarget, ctx: StrategyContext): Promise<StepOutcome> {
-  const key = target.thumbnailKey;
-  if (!key) return { status: 'failed', reason: 'Missing picture key' };
-  await waitFor(ctx, () => findByLabel(ctx, 'sortFilter') ?? (gridItems(ctx).length > 0 ? true : null));
-  const filter = await applyAuthorFilter(ctx, target.targetUsername);
-  if (!filter.ok) return { status: 'failed', reason: `Author filter failed at ${filter.step}` };
-
-  await waitFor(ctx, () => (gridItems(ctx).length > 0 ? true : null));
-  let tile = findTile(ctx, key);
-  for (let scrolls = 0; !tile && scrolls < MAX_SCROLLS; scrolls++) {
-    checkAbort(ctx);
-    if (!(await scrollForMore(ctx, () => gridItems(ctx).length))) break;
-    tile = findTile(ctx, key);
-  }
-  if (!tile) return { status: 'already_gone' };
-
-  // The likes grid gives no reliable "selection mode" signal, so press Select whenever it is offered.
-  const select = findByLabel(ctx, 'select');
-  if (select && checkboxes(ctx).length === 0) {
-    if (!safeClick(select)) return { status: 'failed', reason: 'Select button not clickable' };
-    await ctx.pause(800);
-  }
-  tile = findTile(ctx, key) ?? tile;
-  if (!safeClick(tile)) return { status: 'failed', reason: 'Could not select the liked post' };
-  await ctx.pause(400);
-
-  const blocked = await pressBulkAction(ctx, 'unlike');
-  if (blocked) return blocked;
-  const gone = await waitFor(ctx, () => (findTile(ctx, key) ? null : true));
-  return gone ? { status: 'cleaned' } : { status: 'failed', reason: 'Post still in the likes list after Unlike' };
 }
 
 export function isOnPath(pathname: string, url: string): boolean {

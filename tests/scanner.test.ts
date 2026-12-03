@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUNDLED_SELECTORS } from '@/shared/selectors';
-import { canonicalPostPath, findPostLike, runScan } from '@/content/scanner';
+import { canonicalPostPath, findPostLike, postOwner, runScan } from '@/content/scanner';
 import { STRATEGIES, type StepTarget, type StrategyContext } from '@/content/strategies';
 import { dialog, fakeLocation, h, mount } from './fixtures/dom';
 
@@ -124,6 +124,22 @@ describe('post scan', () => {
     expect(likeButton.querySelector('svg')?.getAttribute('aria-label')).toBe('Unlike');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(document.querySelectorAll('li')).toHaveLength(1);
+  });
+});
+
+describe('post owner', () => {
+  it('reads the author from the post header, not from commenters', async () => {
+    postPage({ liked: true, comments: [comment('someone', 'hi')] });
+    expect(postOwner(document)).toBe(TARGET);
+    const result = await runScan({ kind: 'post', ownUsername: null, wantLike: true, wantComments: false }, context('/p/AAA/'));
+    expect(result).toMatchObject({ status: 'post', liked: true, owner: TARGET, comments: [] });
+  });
+
+  it('falls back to a handle link without a header and skips non-profile links', () => {
+    mount(h('main', {}, h('a', { href: '/explore/' }, 'explore'), h('a', { href: '/p/AAA/' }, 'post'), h('a', { href: '/Target.User/' }, 'target.user')));
+    expect(postOwner(document)).toBe('target.user');
+    document.body.replaceChildren(h('main', {}, h('a', { href: '/reels/' }, 'Reels')));
+    expect(postOwner(document)).toBeNull();
   });
 });
 

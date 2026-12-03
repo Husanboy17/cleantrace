@@ -21,6 +21,8 @@ const liveAreas = ref<ScanArea[]>(['comment', 'like']);
 const ownInput = ref('');
 const maxPosts = ref(12);
 const maxItems = ref(200);
+const maxLikes = ref(50);
+const LIKE_LIMITS = [25, 50, 100, 200, 500] as const;
 const method = ref<'activity' | 'profile'>('activity');
 const ITEM_LIMITS = [100, 200, 500] as const;
 const starting = ref(false);
@@ -79,7 +81,7 @@ async function buildFromArchive(): Promise<void> {
 
 async function buildLive(): Promise<void> {
   if (targets.value.length === 0) return void (error.value = t('setup.targetInvalid'));
-  if (method.value === 'profile' && !ownUsername.value) return void (error.value = t('setup.ownUsernameInvalid'));
+  if (method.value === 'profile' && liveAreas.value.includes('comment') && !ownUsername.value) return void (error.value = t('setup.ownUsernameInvalid'));
   if (liveAreas.value.length === 0) return void (error.value = t('setup.liveNone'));
   starting.value = true;
   try {
@@ -93,6 +95,7 @@ async function buildLive(): Promise<void> {
       areas: [...liveAreas.value],
       maxPosts: maxPosts.value,
       maxItems: maxItems.value,
+      maxLikes: maxLikes.value,
       method: method.value,
     });
     if (!started) throw new Error('busy');
@@ -193,7 +196,7 @@ async function buildLive(): Promise<void> {
           </span>
         </label>
       </fieldset>
-      <label v-if="method === 'profile'" class="block space-y-1 text-sm">
+      <label v-if="method === 'profile' && liveAreas.includes('comment')" class="block space-y-1 text-sm">
         <span class="font-medium">{{ t('setup.ownUsername') }}</span>
         <input
           v-model="ownInput"
@@ -209,13 +212,22 @@ async function buildLive(): Promise<void> {
         <input v-model="liveAreas" type="checkbox" :value="area" class="accent-teal-600" />
         {{ t(liveLabels[area]) }}
       </label>
-      <label v-if="method === 'activity'" class="flex items-center justify-between gap-2 text-sm">
+      <label v-if="method === 'activity' && liveAreas.includes('comment')" class="flex items-center justify-between gap-2 text-sm">
         <span>{{ t('setup.maxItems') }}</span>
         <select v-model.number="maxItems" class="rounded-lg border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700">
           <option v-for="n in ITEM_LIMITS" :key="n" :value="n">{{ n }}</option>
         </select>
       </label>
-      <label v-else class="flex items-center justify-between gap-2 text-sm">
+      <div v-if="method === 'activity' && liveAreas.includes('like')" class="space-y-1 text-sm">
+        <label class="flex items-center justify-between gap-2">
+          <span>{{ t('setup.maxLikes') }}</span>
+          <select v-model.number="maxLikes" class="rounded-lg border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700">
+            <option v-for="n in LIKE_LIMITS" :key="n" :value="n">{{ n }}</option>
+          </select>
+        </label>
+        <span class="block text-xs text-slate-500">{{ t('setup.maxLikesHint') }}</span>
+      </div>
+      <label v-if="method === 'profile'" class="flex items-center justify-between gap-2 text-sm">
         <span>{{ t('setup.maxPosts') }}</span>
         <select v-model.number="maxPosts" class="rounded-lg border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700">
           <option v-for="n in POST_LIMITS" :key="n" :value="n">{{ n }}</option>
@@ -223,7 +235,7 @@ async function buildLive(): Promise<void> {
       </label>
       <button
         type="button"
-        :disabled="!targets.length || (method === 'profile' && !ownUsername) || starting"
+        :disabled="!targets.length || (method === 'profile' && liveAreas.includes('comment') && !ownUsername) || starting"
         class="w-full rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
         @click="buildLive"
       >

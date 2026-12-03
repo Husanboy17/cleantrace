@@ -12,9 +12,6 @@ export const KEYWORD_KEYS = [
   'actionBlocked',
   'unavailable',
   'privateAccount',
-  'sortFilter',
-  'authors',
-  'apply',
 ] as const;
 
 export const QUERY_KEYS = [
@@ -36,7 +33,6 @@ export const QUERY_KEYS = [
   'commentOptions',
   'loadMoreComments',
   'activityItem',
-  'searchInput',
 ] as const;
 
 export type KeywordKey = (typeof KEYWORD_KEYS)[number];

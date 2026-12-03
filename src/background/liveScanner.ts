@@ -2,7 +2,7 @@ import type { TraceStore } from '@/storage/db';
 import type { TraceItem } from '@/core/parser/types';
 import type { Diagnostics, ScanArea, ScanProgress, ScanResponse } from '@/shared/messaging/protocol';
 import { abortableSleep, type AbortableSleep, type TabDriver } from './orchestrator';
-import { COMMENTS_ACTIVITY_URL, LIKES_ACTIVITY_URL } from '@/shared/instagramUrls';
+import { canonicalPostPath, COMMENTS_ACTIVITY_URL, LIKES_ACTIVITY_URL } from '@/shared/instagramUrls';
 
 export const SCAN_SOURCE_PATH = 'live_scan';
 export { DIAGNOSTIC_NOTE_PREFIX } from '@/core/report/debugReport';
@@ -15,8 +15,10 @@ export interface ScanOptions {
   ownUsername: string | null;
   areas: readonly ScanArea[];
   maxPosts: number;
-  /** Activity method: how many rows/tiles to read at most per list. */
+  /** Activity method: how many comment rows to read at most. */
   maxItems?: number;
+  /** Activity method: how many of the user's most recent likes to open one by one. */
+  maxLikes?: number;
   method?: 'activity' | 'profile';
 }
 
@@ -110,7 +112,7 @@ export class LiveScanner {
   private async scanProfiles(options: ScanOptions, tabId: number, signal: AbortSignal, progress: ScanProgress, emit: Emit, nextSeq: () => number): Promise<void> {
     const tabs = this.deps.tabs;
     const ownUsername = options.ownUsername;
-    if (!ownUsername) throw new Error('Own username is required for the profile scan');
+    if (options.areas.includes('comment') && !ownUsername) throw new Error('Own username is required to find comments on posts');
     for (const target of options.targets) {
       if (signal.aborted) break;
       await tabs.navigate(tabId, `${ORIGIN}/${target}/`);
@@ -160,15 +162,17 @@ export class LiveScanner {
   }
 
   /**
-   * Faster method: reads the user's own "Your activity" lists. Comments rows show the post author, so
-   * one pass covers all targets; liked tiles show only a picture, so the list is filtered per target.
+   * Faster method: comments come from the user's own "Your activity" list, where each row shows the
+   * post author, so one pass covers all targets. Likes tiles show no author, so each recent like is
+   * opened one at a time (with the usual delay) and kept only when the post belongs to a target.
    */
   private async scanActivity(options: ScanOptions, tabId: number, signal: AbortSignal, progress: ScanProgress, emit: Emit, nextSeq: () => number): Promise<void> {
     const tabs = this.deps.tabs;
     const maxItems = options.maxItems ?? 200;
+    const maxLikes = options.maxLikes ?? 50;
     const wantComments = options.areas.includes('comment');
     const wantLikes = options.areas.includes('like');
-    emit({ phase: 'activity', total: (wantComments ? 1 : 0) + (wantLikes ? options.targets.length : 0) });
+    emit({ phase: 'activity', total: (wantComments ? 1 : 0) + (wantLikes ? maxLikes : 0) });
 
     if (wantComments && !signal.aborted) {
       await tabs.navigate(tabId, COMMENTS_ACTIVITY_URL);
@@ -177,43 +181,87 @@ export class LiveScanner {
       await this.record(options.jobId, result, options.targets.join(','));
       if (this.stopFor(result, emit)) return;
       const items = result.status === 'activityComments'
-        ? result.comments.map((c, i) => this.activityItem(options, c.target, 'comment', `${i}`, c.text, null, nextSeq()))
+        ? result.comments.map((c, i) => this.activityItem(options, c.target, `${i}`, c.text, nextSeq()))
         : [];
       if (items.length > 0) await this.deps.store.insertTraceItems(options.jobId, items);
       emit({ visited: progress.visited + 1, found: { ...progress.found, comment: progress.found.comment + items.length } });
     }
 
-    if (!wantLikes) return;
-    for (const target of options.targets) {
-      if (signal.aborted) return;
-      if (progress.visited > 0 && !(await this.sleep(this.delayMs(), signal))) return;
+    if (wantLikes && !signal.aborted) await this.walkLikes(options, tabId, signal, progress, emit, nextSeq, maxLikes, wantComments);
+  }
+
+  private async walkLikes(options: ScanOptions, tabId: number, signal: AbortSignal, progress: ScanProgress, emit: Emit, nextSeq: () => number, maxLikes: number, delayFirst: boolean): Promise<void> {
+    const tabs = this.deps.tabs;
+    const targets = new Set(options.targets.map((t) => t.toLowerCase()));
+    const seen = new Set<string>();
+    let misses = 0;
+    for (let index = 0; index < maxLikes && !signal.aborted; index++) {
+      if ((index > 0 || delayFirst) && !(await this.sleep(this.delayMs(), signal))) return;
       await tabs.navigate(tabId, LIKES_ACTIVITY_URL);
       if (!(await this.settle(signal))) return;
-      const result = await tabs.scan(tabId, { kind: 'activityLikes', targetUsername: target, maxItems });
-      await this.record(options.jobId, result, target);
-      if (this.stopFor(result, emit)) return;
-      const items = result.status === 'activityLikes'
-        ? result.likes.map((like) => this.activityItem(options, target, 'like', like.key, '', like, nextSeq()))
-        : [];
-      if (items.length > 0) await this.deps.store.insertTraceItems(options.jobId, items);
-      emit({ visited: progress.visited + 1, found: { ...progress.found, like: progress.found.like + items.length } });
+      const tile = await tabs.scan(tabId, { kind: 'likeTile', index });
+      if (this.stopFor(tile, emit)) {
+        await this.record(options.jobId, tile, `like#${index}`);
+        return;
+      }
+      if (tile.status === 'likeTile' && !tile.opened) {
+        await this.record(options.jobId, tile, `like#${index}`);
+        if (tile.tiles <= index) {
+          emit({ total: progress.visited });
+          return;
+        }
+        continue;
+      }
+      if (index < 3) await this.record(options.jobId, tile, `like#${index}`);
+
+      const postPath = await this.waitForPostPath(tabId, signal);
+      if (!postPath) {
+        misses++;
+        await this.record(options.jobId, { status: 'failed', reason: 'like tile did not open a post' }, `like#${index}`);
+        emit({ visited: progress.visited + 1 });
+        if (misses >= 3 && seen.size === 0) return;
+        continue;
+      }
+      if (seen.has(postPath)) {
+        emit({ visited: progress.visited + 1 });
+        continue;
+      }
+      seen.add(postPath);
+
+      const url = `${ORIGIN}${postPath}`;
+      await tabs.navigate(tabId, url);
+      if (!(await this.settle(signal))) return;
+      const post = await tabs.scan(tabId, { kind: 'post', ownUsername: null, wantLike: true, wantComments: false });
+      const owner = post.status === 'post' ? post.owner : null;
+      if (index < 3 || post.status !== 'post' || !owner) await this.record(options.jobId, post, `like#${index}`);
+      if (this.stopFor(post, emit)) return;
+
+      let found = 0;
+      if (post.status === 'post' && owner && targets.has(owner.toLowerCase()) && post.liked !== false) {
+        const target = options.targets.find((t) => t.toLowerCase() === owner.toLowerCase()) ?? owner;
+        await this.deps.store.insertTraceItems(options.jobId, [this.item(options, target, 'like', url, postPath, 0, '', nextSeq())]);
+        found = 1;
+      }
+      emit({ visited: progress.visited + 1, found: { ...progress.found, like: progress.found.like + found } });
     }
   }
 
-  private activityItem(
-    options: ScanOptions,
-    target: string,
-    category: 'like' | 'comment',
-    key: string,
-    text: string,
-    thumbnail: { thumbnailUrl: string; key: string } | null,
-    seq: number,
-  ): TraceItem {
+  /** Clicking a tile changes the URL client-side; poll the tab until it shows a post path. */
+  private async waitForPostPath(tabId: number, signal: AbortSignal): Promise<string | null> {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const path = canonicalPostPath((await this.deps.tabs.currentUrl(tabId).catch(() => null)) ?? '');
+      if (path) return path;
+      if (!(await this.sleep(500, signal))) return null;
+    }
+    return null;
+  }
+
+  private activityItem(options: ScanOptions, target: string, key: string, text: string, seq: number): TraceItem {
     return {
-      id: `scan_${options.jobId}_${category}_act_${target}_${key.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 120)}`,
+      id: `scan_${options.jobId}_comment_act_${target}_${key}`,
       jobId: options.jobId,
       seq,
-      category,
+      category: 'comment',
       targetUsername: target,
       sourceUrl: null,
       threadTitle: null,
@@ -225,8 +273,6 @@ export class LiveScanner {
       status: 'pending',
       errorReason: null,
       authorUsername: null,
-      thumbnailUrl: thumbnail?.thumbnailUrl ?? null,
-      thumbnailKey: thumbnail?.key ?? null,
     };
   }
 
@@ -269,7 +315,7 @@ export class LiveScanner {
       ...(response.status === 'profile' ? { posts: response.posts.length } : {}),
       ...(response.status === 'post' ? { liked: response.liked, comments: response.comments.length } : {}),
       ...(response.status === 'activityComments' ? { comments: response.comments.length } : {}),
-      ...(response.status === 'activityLikes' ? { likes: response.likes.length } : {}),
+      ...(response.status === 'likeTile' ? { opened: response.opened, tiles: response.tiles } : {}),
       target,
       diagnostics,
     };

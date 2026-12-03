@@ -109,13 +109,13 @@ chrome.runtime.onMessage.addListener(
         return telemetry();
       },
       getSelectorConfig: () => selectors.current,
-      startLiveScan: async ({ jobId, ownUsername, areas, maxPosts, maxItems, method }) => {
+      startLiveScan: async ({ jobId, ownUsername, areas, maxPosts, maxItems, maxLikes, method }) => {
         const orchestrator = await ready;
         const store = await storePromise;
         const job = await store?.getJob(jobId);
         if (!scanner || !job || scanner.active || orchestrator.isRunning) return { started: false };
-        if (method === 'profile' && !ownUsername) return { started: false };
-        const run = scanner.scan({ jobId, targets: job.targetUsernames, ownUsername, areas, maxPosts, maxItems, method });
+        if (method === 'profile' && areas.includes('comment') && !ownUsername) return { started: false };
+        const run = scanner.scan({ jobId, targets: job.targetUsernames, ownUsername, areas, maxPosts, maxItems, maxLikes, method });
         runInBackground(run.then(() => undefined));
         return { started: true };
       },

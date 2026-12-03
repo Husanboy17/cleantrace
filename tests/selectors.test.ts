@@ -75,10 +75,10 @@ describe('SelectorRegistry', () => {
   });
 
   it('uses a valid newer cached config', async () => {
-    const storage = createMemoryStorage({ [SELECTOR_CACHE_KEY]: { config: withVersion(5), fetchedAt: 10 } });
+    const storage = createMemoryStorage({ [SELECTOR_CACHE_KEY]: { config: withVersion(50), fetchedAt: 10 } });
     const registry = new SelectorRegistry({ storage });
     expect(await registry.loadCached()).toBe('cache');
-    expect(registry.current.version).toBe(5);
+    expect(registry.current.version).toBe(50);
   });
 
   it('refreshes from the endpoint, validates and caches the result', async () => {

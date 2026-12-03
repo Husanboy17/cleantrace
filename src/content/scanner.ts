@@ -2,16 +2,13 @@ import type { Diagnostics, ScanRequest, ScanResponse } from '@/shared/messaging/
 import { normalizeText, query, queryAll, safeClick, textContainsKeyword, closestInteractive } from './dom/helpers';
 import { checkAbort, keywords, rateLimitOutcome, waitFor } from './strategies/common';
 import { StepAbortedError, type StrategyContext } from './strategies/types';
-import { scanActivityComments, scanActivityLikes } from './activityScan';
+import { scanActivityComments, scanLikeTile } from './activityScan';
+import { canonicalPostPath } from '@/shared/instagramUrls';
 
-const POST_PATH_RE = /\/(p|reel|tv)\/([A-Za-z0-9_-]{1,64})(?:\/|$)/;
 const MAX_LABELS = 60;
 const MAX_COMMENT_PAGES = 3;
 
-export function canonicalPostPath(href: string): string | null {
-  const match = POST_PATH_RE.exec(href);
-  return match ? `/${match[1]}/${match[2]}/` : null;
-}
+export { canonicalPostPath };
 
 function mainRoot(ctx: StrategyContext): ParentNode {
   return query(ctx.doc, ctx.config, 'mainContent')[0] ?? ctx.doc.body;
@@ -158,6 +155,31 @@ export function findOwnComments(root: ParentNode, ownUsername: string): Array<{ 
   return result;
 }
 
+const HANDLE_PATH = /^(?:https:\/\/www\.instagram\.com)?\/([a-z0-9._]{1,30})\/?$/i;
+const RESERVED_PATHS = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'tv', 'your_activity']);
+
+function handleOf(anchor: Element): string | null {
+  const match = HANDLE_PATH.exec(anchor.getAttribute('href') ?? '');
+  const handle = match?.[1]?.toLowerCase();
+  return handle && !RESERVED_PATHS.has(handle) ? handle : null;
+}
+
+/**
+ * The post author: the first profile link in the post header. Without a header, the first profile
+ * link whose visible text is its own handle (comment authors come later in document order).
+ */
+export function postOwner(root: ParentNode): string | null {
+  for (const anchor of Array.from(root.querySelectorAll('header a[href]'))) {
+    const handle = handleOf(anchor);
+    if (handle) return handle;
+  }
+  for (const anchor of Array.from(root.querySelectorAll('a[href]'))) {
+    const handle = handleOf(anchor);
+    if (handle && normalizeText(anchor.textContent) === handle) return handle;
+  }
+  return null;
+}
+
 async function expandComments(ctx: StrategyContext, root: ParentNode): Promise<number> {
   let clicks = 0;
   for (; clicks < MAX_COMMENT_PAGES; clicks++) {
@@ -181,7 +203,7 @@ export async function scanPost(request: Extract<ScanRequest, { kind: 'post' }>, 
 
   let expanded = 0;
   let comments: Array<{ text: string }> = [];
-  if (request.wantComments) {
+  if (request.wantComments && request.ownUsername) {
     expanded = await expandComments(ctx, root);
     comments = findOwnComments(mainRoot(ctx), request.ownUsername).map(({ text }) => ({ text }));
     if (comments.length === 0) notes.push('no comments by own account found');
@@ -191,16 +213,20 @@ export async function scanPost(request: Extract<ScanRequest, { kind: 'post' }>, 
   const probes = {
     likeActive: queryAll(scope, ctx.config.queries.likeActive).length,
     likeInactive: queryAll(scope, ctx.config.queries.likeInactive).length,
-    ownProfileLinks: Array.from(scope.querySelectorAll('a[href]')).filter((a) => profileHref(request.ownUsername).test(a.getAttribute('href') ?? '')).length,
+    ownProfileLinks: request.ownUsername
+      ? Array.from(scope.querySelectorAll('a[href]')).filter((a) => profileHref(request.ownUsername!).test(a.getAttribute('href') ?? '')).length
+      : 0,
     listItems: scope.querySelectorAll('li').length,
     timeElements: scope.querySelectorAll('time').length,
     commentOptions: queryAll(scope, ctx.config.queries.commentOptions).length,
     loadMoreClicks: expanded,
     ownComments: comments.length,
+    ownerFound: postOwner(scope) ? 1 : 0,
   };
   return {
     status: 'post',
     liked: like ? like.liked : null,
+    owner: postOwner(mainRoot(ctx)),
     comments: request.wantComments ? comments.slice(0, 50) : [],
     diagnostics: diagnostics(ctx, 'post', probes, notes),
   };
@@ -215,8 +241,8 @@ export async function runScan(request: ScanRequest, ctx: StrategyContext): Promi
         return await scanPost(request, ctx);
       case 'activityComments':
         return await scanActivityComments(request, ctx);
-      case 'activityLikes':
-        return await scanActivityLikes(request, ctx);
+      case 'likeTile':
+        return await scanLikeTile(request, ctx);
     }
   } catch (error) {
     if (error instanceof StepAbortedError || ctx.signal.aborted) return { status: 'aborted' };

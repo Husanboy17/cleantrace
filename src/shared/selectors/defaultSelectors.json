@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 7,
   "updatedAt": "2026-12-03",
   "keywords": {
     "select": {
@@ -164,49 +164,6 @@
         "Bu yopiq akkaunt",
         "Yopiq akkaunt"
       ]
-    },
-    "sortFilter": {
-      "en": [
-        "Sort & filter",
-        "Sort and filter"
-      ],
-      "ru": [
-        "Сортировка и фильтры",
-        "Сортировка и фильтр"
-      ],
-      "uz": [
-        "Saralash va filtrlash",
-        "Saralash va filtr"
-      ]
-    },
-    "authors": {
-      "en": [
-        "All authors",
-        "Authors"
-      ],
-      "ru": [
-        "Все авторы",
-        "Авторы"
-      ],
-      "uz": [
-        "Barcha mualliflar",
-        "Mualliflar"
-      ]
-    },
-    "apply": {
-      "en": [
-        "Apply",
-        "Done"
-      ],
-      "ru": [
-        "Применить",
-        "Готово"
-      ],
-      "uz": [
-        "Qo‘llash",
-        "Qo'llash",
-        "Tayyor"
-      ]
     }
   },
   "queries": {
@@ -289,11 +246,6 @@
     "activityItem": [
       "[data-bloks-name=\"bk.components.Collection\"] [aria-label=\"Image with button\"]",
       "[aria-label=\"Image with button\"]"
-    ],
-    "searchInput": [
-      "[role=\"dialog\"] input[type=\"search\"]",
-      "[role=\"dialog\"] input[type=\"text\"]",
-      "[role=\"dialog\"] input"
     ]
   }
 }

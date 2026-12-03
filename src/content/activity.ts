@@ -3,7 +3,7 @@ import { isVisible, normalizeText, query, queryAll, safeClick } from './dom/help
 import { checkAbort, keywords, waitFor } from './strategies/common';
 import type { StrategyContext } from './strategies/types';
 
-export { COMMENTS_ACTIVITY_URL, LIKES_ACTIVITY_URL } from '@/shared/instagramUrls';
+export { COMMENTS_ACTIVITY_URL } from '@/shared/instagramUrls';
 
 const CLICKABLE_TEXT = 'button, [role="button"], [aria-label], span, div';
 const TIME_LIKE = /^\d+\s?[a-zа-яё‘']{1,6}\.?$/i;
@@ -120,7 +120,7 @@ export async function enterSelectMode(ctx: StrategyContext, ready: () => boolean
 
 export async function scrollForMore(ctx: StrategyContext, count: () => number): Promise<boolean> {
   const before = count();
-  const items = [...checkboxes(ctx), ...query(ctx.doc, ctx.config, 'activityItem')];
+  const items = checkboxes(ctx);
   items[items.length - 1]?.scrollIntoView?.({ block: 'end' });
   for (const scroller of [query(ctx.doc, ctx.config, 'mainContent')[0], ctx.doc.scrollingElement ?? ctx.doc.documentElement]) {
     if (!scroller) continue;
@@ -130,73 +130,6 @@ export async function scrollForMore(ctx: StrategyContext, count: () => number): 
   ctx.doc.defaultView?.dispatchEvent(new Event('scroll'));
   await ctx.pause(1500 + Math.round(Math.random() * 1500));
   return (await waitFor(ctx, () => (count() > before ? true : null))) === true;
-}
-
-function setInputValue(input: HTMLInputElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input) as object, 'value')?.set;
-  if (setter) setter.call(input, value);
-  else input.value = value;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  input.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
-export type FilterStep = 'sort_filter_button' | 'authors_option' | 'author_row' | 'apply_button' | 'grid_refresh';
-
-/** Opens "Sort & filter", picks the target under Authors and applies it, so the likes grid shows only their posts. */
-export async function applyAuthorFilter(ctx: StrategyContext, username: string): Promise<{ ok: true } | { ok: false; step: FilterStep }> {
-  const open = await waitFor(ctx, () => findByLabel(ctx, 'sortFilter'));
-  if (!open || !safeClick(open)) return { ok: false, step: 'sort_filter_button' };
-  await ctx.pause(800);
-
-  const authors = await waitFor(ctx, () => findByLabel(ctx, 'authors', overlayRoot(ctx)));
-  if (!authors || !safeClick(authors)) return { ok: false, step: 'authors_option' };
-  await ctx.pause(800);
-
-  const search = queryAll<HTMLInputElement>(ctx.doc, ctx.config.queries.searchInput)[0];
-  if (search) {
-    setInputValue(search, username);
-    await ctx.pause(1200);
-  }
-  const wanted = normalizeText(username);
-  const row = await waitFor(ctx, () => {
-    const scope = overlayRoot(ctx);
-    for (const el of Array.from(scope.querySelectorAll<HTMLElement>('span, div, [role="button"], [aria-label]'))) {
-      if (normalizeText(ownText(el)) === wanted && isVisible(el)) return el;
-    }
-    return null;
-  });
-  if (!row || !safeClick(row)) return { ok: false, step: 'author_row' };
-  await ctx.pause(600);
-
-  for (let i = 0; i < 2; i++) {
-    checkAbort(ctx);
-    const apply = await waitFor(ctx, () => findByLabel(ctx, 'apply', overlayRoot(ctx)));
-    if (!apply) break;
-    if (!safeClick(apply)) return { ok: false, step: 'apply_button' };
-    await ctx.pause(1000);
-    if (query(ctx.doc, ctx.config, 'dialog').length === 0) break;
-  }
-  if (query(ctx.doc, ctx.config, 'dialog').length > 0) return { ok: false, step: 'apply_button' };
-  await ctx.pause(1500);
-  return { ok: true };
-}
-
-export function gridItems(ctx: StrategyContext): HTMLElement[] {
-  return query(ctx.doc, ctx.config, 'activityItem');
-}
-
-/** Image file name of a liked tile: stable across reloads, unlike the signed CDN query string. */
-export function thumbnailOf(item: Element): { url: string; key: string } | null {
-  const img = item.querySelector('img[src]') ?? (item.matches('img[src]') ? item : null);
-  const src = img?.getAttribute('src') ?? '';
-  try {
-    const url = new URL(src);
-    if (url.protocol !== 'https:') return null;
-    const key = url.pathname.split('/').pop() ?? '';
-    return key ? { url: url.href.slice(0, 2048), key: key.slice(0, 200) } : null;
-  } catch {
-    return null;
-  }
 }
 
 /** UI labels of controls on the page (aria-labels and short button texts), for the debug report. */

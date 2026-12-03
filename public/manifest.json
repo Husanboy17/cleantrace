@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CleanTrace",
   "short_name": "CleanTrace",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Local-first audit and cleanup of your own Instagram traces linked to a target @username. No passwords, no servers.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "sidePanel", "tabs", "alarms"],

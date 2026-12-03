@@ -8,8 +8,11 @@ import type { Diagnostics, ScanProgress, ScanRequest, ScanResponse } from '@/sha
 
 const diag = (step: Diagnostics['step'], path: string): Diagnostics => ({ step, path, probes: { postLinks: 2 }, labels: ['Like'], notes: [] });
 
-function fakeTabs(pages: Record<string, (req: ScanRequest) => ScanResponse | Promise<ScanResponse>>) {
+function fakeTabs(pages: Record<string, (req: ScanRequest, go: (path: string) => void) => ScanResponse | Promise<ScanResponse>>) {
   let url = '';
+  const go = (path: string): void => {
+    url = `https://www.instagram.com${path}`;
+  };
   const visited: string[] = [];
   const tabs: TabDriver = {
     activity: () => 'idle',
@@ -20,7 +23,7 @@ function fakeTabs(pages: Record<string, (req: ScanRequest) => ScanResponse | Pro
       visited.push(new URL(next).pathname);
     },
     execute: async () => ({ status: 'failed', reason: 'not used' }),
-    scan: async (_tab, req) => (pages[new URL(url).pathname] ?? (() => ({ status: 'failed', reason: 'no page' }) as ScanResponse))(req),
+    scan: async (_tab, req) => (pages[new URL(url).pathname] ?? (() => ({ status: 'failed', reason: 'no page' }) as ScanResponse))(req, go),
     abort: vi.fn(async () => undefined),
   };
   return { tabs, visited };
@@ -63,8 +66,8 @@ describe('LiveScanner', () => {
   it('visits the profile, then each post slowly, and queues only what it found', async () => {
     const { tabs, visited } = fakeTabs({
       '/target.user/': () => ({ status: 'profile', posts: ['/p/AAA/', '/reel/BBB/'], diagnostics: diag('profile', '/target.user/') }),
-      '/p/AAA/': () => ({ status: 'post', liked: true, comments: [{ text: 'nice' }, { text: 'wow' }], diagnostics: diag('post', '/p/AAA/') }),
-      '/reel/BBB/': () => ({ status: 'post', liked: false, comments: [], diagnostics: diag('post', '/reel/BBB/') }),
+      '/p/AAA/': () => ({ status: 'post', owner: null, liked: true, comments: [{ text: 'nice' }, { text: 'wow' }], diagnostics: diag('post', '/p/AAA/') }),
+      '/reel/BBB/': () => ({ status: 'post', owner: null, liked: false, comments: [], diagnostics: diag('post', '/reel/BBB/') }),
     });
     const progress: ScanProgress[] = [];
     const result = await scanner(tabs, progress).scan({ ...options, areas: [...options.areas] });
@@ -93,7 +96,7 @@ describe('LiveScanner', () => {
       '/target.user/': () => ({ status: 'profile', posts: ['/p/AAA/'], diagnostics: diag('profile', '/target.user/') }),
       '/p/AAA/': (req) => {
         expect(req).toEqual({ kind: 'post', ownUsername: 'me.user', wantLike: false, wantComments: true });
-        return { status: 'post', liked: true, comments: [], diagnostics: diag('post', '/p/AAA/') };
+        return { status: 'post', owner: null, liked: true, comments: [], diagnostics: diag('post', '/p/AAA/') };
       },
     });
     const result = await scanner(tabs).scan({ ...options, areas: ['comment'] });
@@ -138,41 +141,89 @@ describe('LiveScanner', () => {
   });
 });
 
+const LIKES = '/your_activity/interactions/likes/';
+
+/** A fake likes grid: tile n opens posts[n]; the post page reports its owner. */
+function likesGrid(posts: Array<[string, string, boolean]>) {
+  const pages: Record<string, (req: ScanRequest, go: (path: string) => void) => ScanResponse> = {
+    [LIKES]: (req, go) => {
+      if (req.kind !== 'likeTile') throw new Error('unexpected request');
+      const post = posts[req.index];
+      if (!post) return { status: 'likeTile', opened: false, tiles: posts.length, diagnostics: diag('likeTile', LIKES) };
+      go(post[0]);
+      return { status: 'likeTile', opened: true, tiles: posts.length, diagnostics: diag('likeTile', LIKES) };
+    },
+  };
+  for (const [path, owner, liked] of posts) {
+    pages[path] = (req) => {
+      expect(req).toEqual({ kind: 'post', ownUsername: null, wantLike: true, wantComments: false });
+      return { status: 'post', liked, owner, comments: [], diagnostics: diag('post', path) };
+    };
+  }
+  return pages;
+}
+
 describe('LiveScanner, Your activity method', () => {
-  it('reads the comments list once and the likes list per target, storing what matched', async () => {
+  it('takes comments from the activity list and opens recent likes one by one', async () => {
     const { tabs, visited } = fakeTabs({
       '/your_activity/interactions/comments/': (req) => {
         expect(req).toEqual({ kind: 'activityComments', targets: ['target.user'], maxItems: 200 });
         return { status: 'activityComments', comments: [{ target: 'target.user', text: 'zo‘r' }], diagnostics: diag('activityComments', '/your_activity/interactions/comments/') };
       },
-      '/your_activity/interactions/likes/': () => ({
-        status: 'activityLikes',
-        likes: [{ thumbnailUrl: 'https://scontent.cdninstagram.com/v/AAA_n.jpg', key: 'AAA_n.jpg' }],
-        diagnostics: diag('activityLikes', '/your_activity/interactions/likes/'),
-      }),
+      ...likesGrid([
+        ['/p/AAA/', 'target.user', true],
+        ['/reel/BBB/', 'someone.else', true],
+        ['/p/CCC/', 'Target.User', true],
+      ]),
     });
-    const result = await scanner(tabs).scan({ ...options, areas: [...options.areas], ownUsername: null, method: 'activity', maxItems: 200 });
-    expect(visited).toEqual(['/your_activity/interactions/comments/', '/your_activity/interactions/likes/']);
-    expect(result).toMatchObject({ phase: 'done', visited: 2, total: 2, found: { comment: 1, like: 1 } });
+    const result = await scanner(tabs).scan({ ...options, areas: [...options.areas], ownUsername: null, method: 'activity', maxItems: 200, maxLikes: 10 });
+    expect(visited).toEqual([
+      '/your_activity/interactions/comments/',
+      LIKES, '/p/AAA/',
+      LIKES, '/reel/BBB/',
+      LIKES, '/p/CCC/',
+      LIKES,
+    ]);
+    expect(sleeps.filter((ms) => ms >= 8000)).toEqual([12000, 12000, 12000, 12000]);
+    expect(result).toMatchObject({ phase: 'done', visited: 4, total: 4, found: { comment: 1, like: 2 } });
 
     const items = await store.getItemsByJob('job-1');
-    const like = items.find((i) => i.category === 'like')!;
-    expect(like).toMatchObject({ thumbnailKey: 'AAA_n.jpg', sourceUrl: null, targetUsername: 'target.user' });
-    expect(toStepRequest(like)).toMatchObject({ strategy: 'likes', mode: 'archive', target: { thumbnailKey: 'AAA_n.jpg' } });
     expect(items.find((i) => i.category === 'comment')).toMatchObject({ previewText: 'zo‘r', sourceUrl: null, authorUsername: null });
+    const likes = items.filter((i) => i.category === 'like');
+    expect(likes.map((i) => [i.sourceUrl, i.targetUsername])).toEqual([
+      ['https://www.instagram.com/p/AAA/', 'target.user'],
+      ['https://www.instagram.com/p/CCC/', 'target.user'],
+    ]);
+    expect(toStepRequest(likes[0]!)).toMatchObject({ strategy: 'likes', mode: 'archive', target: { sourceUrl: 'https://www.instagram.com/p/AAA/' } });
   });
 
-  it('records a failed author filter for the debug report', async () => {
-    const { tabs } = fakeTabs({
-      '/your_activity/interactions/likes/': () => ({
-        status: 'unavailable',
-        reason: 'filter_failed',
-        diagnostics: { ...diag('activityLikes', '/your_activity/interactions/likes/'), notes: ['author filter failed at sort_filter_button'] },
-      }),
+  it('stops at the cap, skips repeats and posts no longer liked, without the user’s handle', async () => {
+    const { tabs, visited } = fakeTabs(likesGrid([
+      ['/p/AAA/', 'target.user', true],
+      ['/p/AAA/', 'target.user', true],
+      ['/p/BBB/', 'target.user', false],
+      ['/p/DDD/', 'target.user', true],
+    ]));
+    const result = await scanner(tabs).scan({ ...options, areas: ['like'], ownUsername: null, method: 'activity', maxLikes: 3 });
+    expect(visited).toEqual([LIKES, '/p/AAA/', LIKES, LIKES, '/p/BBB/']);
+    expect(result).toMatchObject({ phase: 'done', visited: 3, found: { comment: 0, like: 1 } });
+  });
+
+  it('stops when the likes grid shows no tiles', async () => {
+    const { tabs, visited } = fakeTabs(likesGrid([]));
+    const result = await scanner(tabs).scan({ ...options, areas: ['like'], ownUsername: null, method: 'activity', maxLikes: 50 });
+    expect(visited).toEqual([LIKES]);
+    expect(result).toMatchObject({ phase: 'done', visited: 0, total: 0 });
+    expect(parseDiagnosticNotes(await store.getAuditLogs('job-1'))).toMatchObject([{ status: 'likeTile', opened: false, tiles: 0 }]);
+  });
+
+  it('stops the walk at a rate-limit warning', async () => {
+    const { tabs, visited } = fakeTabs({
+      [LIKES]: () => ({ status: 'rate_limited', signal: 'try_again_later' }),
     });
-    const result = await scanner(tabs).scan({ ...options, areas: ['like'], ownUsername: null, method: 'activity', maxItems: 100 });
-    expect(result).toMatchObject({ phase: 'done', found: { like: 0 } });
-    expect(parseDiagnosticNotes(await store.getAuditLogs('job-1'))).toMatchObject([{ status: 'unavailable', reason: 'filter_failed' }]);
+    const result = await scanner(tabs).scan({ ...options, areas: ['like'], ownUsername: null, method: 'activity', maxLikes: 50 });
+    expect(visited).toEqual([LIKES]);
+    expect(result).toMatchObject({ phase: 'error', error: 'rate_limited:try_again_later' });
   });
 });
 
@@ -180,7 +231,7 @@ describe('debug report', () => {
   it('includes diagnostics and outcomes but never comment text or the own handle', async () => {
     const { tabs } = fakeTabs({
       '/target.user/': () => ({ status: 'profile', posts: ['/p/AAA/'], diagnostics: diag('profile', '/target.user/') }),
-      '/p/AAA/': () => ({ status: 'post', liked: false, comments: [{ text: 'secret words' }], diagnostics: diag('post', '/p/AAA/') }),
+      '/p/AAA/': () => ({ status: 'post', owner: null, liked: false, comments: [{ text: 'secret words' }], diagnostics: diag('post', '/p/AAA/') }),
     });
     await scanner(tabs).scan({ ...options, areas: [...options.areas] });
     const json = buildDebugReport({

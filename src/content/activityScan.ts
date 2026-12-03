@@ -1,19 +1,16 @@
 import type { Diagnostics, ScanRequest, ScanResponse } from '@/shared/messaging/protocol';
-import { query } from './dom/helpers';
+import { query, safeClick } from './dom/helpers';
 import {
-  applyAuthorFilter,
   checkboxes,
   controlLabels,
   enterSelectMode,
   findByLabel,
-  gridItems,
   rowCommentText,
   rowFor,
   rowMentionsUser,
   rowShape,
   rowTexts,
   scrollForMore,
-  thumbnailOf,
 } from './activity';
 import { checkAbort, rateLimitOutcome, waitFor } from './strategies/common';
 import type { StrategyContext } from './strategies/types';
@@ -65,40 +62,34 @@ export async function scanActivityComments(request: Extract<ScanRequest, { kind:
   return { status: 'activityComments', comments: found.slice(0, 500), diagnostics: diagnostics(ctx, 'activityComments', probes, notes) };
 }
 
-export async function scanActivityLikes(request: Extract<ScanRequest, { kind: 'activityLikes' }>, ctx: StrategyContext): Promise<ScanResponse> {
+function likeTiles(ctx: StrategyContext): HTMLElement[] {
+  return query(ctx.doc, ctx.config, 'activityItem').filter((el) => !el.closest('[role="dialog"]'));
+}
+
+/**
+ * Opens the n-th tile of the "Your activity → Likes" grid. Tiles carry no link or owner, so the only
+ * way to learn whose post it is: click it and let the background read the post page it leads to.
+ */
+export async function scanLikeTile(request: Extract<ScanRequest, { kind: 'likeTile' }>, ctx: StrategyContext): Promise<ScanResponse> {
   const notes: string[] = [];
-  await waitFor(ctx, () => findByLabel(ctx, 'sortFilter') ?? (gridItems(ctx).length > 0 ? true : null));
+  await waitFor(ctx, () => (likeTiles(ctx).length > 0 ? true : null));
   const limited = rateLimitOutcome(ctx);
   if (limited?.status === 'rate_limited') return limited;
 
-  const filter = await applyAuthorFilter(ctx, request.targetUsername);
-  if (!filter.ok) {
-    return {
-      status: 'unavailable',
-      reason: 'filter_failed',
-      diagnostics: diagnostics(ctx, 'activityLikes', { gridItems: gridItems(ctx).length }, [`author filter failed at ${filter.step}`]),
-    };
-  }
-
-  await waitFor(ctx, () => (gridItems(ctx).length > 0 ? true : null));
-  const likes = new Map<string, { thumbnailUrl: string; key: string }>();
-  let withoutImage = 0;
   let scrolls = 0;
-  for (;;) {
+  while (likeTiles(ctx).length <= request.index && scrolls < MAX_SCROLLS) {
     checkAbort(ctx);
-    withoutImage = 0;
-    for (const item of gridItems(ctx)) {
-      const thumb = thumbnailOf(item);
-      if (!thumb) withoutImage++;
-      else if (!likes.has(thumb.key)) likes.set(thumb.key, { thumbnailUrl: thumb.url, key: thumb.key });
-    }
-    if (likes.size >= request.maxItems || scrolls >= MAX_SCROLLS) break;
     scrolls++;
-    if (!(await scrollForMore(ctx, () => gridItems(ctx).length))) break;
+    if (!(await scrollForMore(ctx, () => likeTiles(ctx).length))) break;
   }
-  if (gridItems(ctx).length === 0) notes.push('no liked tiles after filtering');
-  if (withoutImage > 0) notes.push(`${withoutImage} tiles without an image`);
-
-  const probes = { gridItems: gridItems(ctx).length, withImage: likes.size, withoutImage, scrolls };
-  return { status: 'activityLikes', likes: [...likes.values()].slice(0, request.maxItems), diagnostics: diagnostics(ctx, 'activityLikes', probes, notes) };
+  const tiles = likeTiles(ctx);
+  const probes = { tiles: tiles.length, scrolls };
+  const tile = tiles[request.index];
+  if (!tile) {
+    if (tiles.length === 0) notes.push('no like tiles recognised');
+    return { status: 'likeTile', opened: false, tiles: tiles.length, diagnostics: diagnostics(ctx, 'likeTile', probes, notes) };
+  }
+  const opened = safeClick(tile);
+  if (!opened) notes.push('tile click refused');
+  return { status: 'likeTile', opened, tiles: tiles.length, diagnostics: diagnostics(ctx, 'likeTile', probes, notes) };
 }

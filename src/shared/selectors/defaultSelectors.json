@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "updatedAt": "2026-12-03",
   "keywords": {
     "select": {
@@ -195,6 +195,19 @@
       "svg[aria-label=\"Unlike\"]",
       "svg[aria-label=\"Не нравится\"]",
       "svg[aria-label=\"Yoqtirishni bekor qilish\"]"
+    ],
+    "postActions": [
+      "svg[aria-label=\"Comment\"]",
+      "svg[aria-label=\"Share\"]",
+      "svg[aria-label=\"Share Post\"]",
+      "svg[aria-label=\"Save\"]",
+      "svg[aria-label=\"Remove\"]",
+      "svg[aria-label=\"Комментировать\"]",
+      "svg[aria-label=\"Поделиться\"]",
+      "svg[aria-label=\"Сохранить\"]",
+      "svg[aria-label=\"Izoh qoldirish\"]",
+      "svg[aria-label=\"Ulashish\"]",
+      "svg[aria-label=\"Saqlash\"]"
     ],
     "likeInactive": [
       "svg[aria-label=\"Like\"]",

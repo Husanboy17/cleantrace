@@ -1,6 +1,6 @@
 # CleanTrace Privacy Policy
 
-_Last updated: 3 December 2026 · Applies to CleanTrace v1.0.7 and later_
+_Last updated: 3 December 2026 · Applies to CleanTrace v1.0.8 and later_
 
 CleanTrace is a Chrome extension that helps you find and remove **your own** Instagram activity (comments, shared posts in DMs, likes, reposts) related to a username you choose. It is built to work entirely on your computer.
 

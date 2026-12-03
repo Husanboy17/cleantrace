@@ -93,22 +93,41 @@ export async function scanProfile(request: Extract<ScanRequest, { kind: 'profile
 function svgSize(svg: Element): number {
   const height = Number.parseFloat(svg.getAttribute('height') ?? '');
   const width = Number.parseFloat(svg.getAttribute('width') ?? '');
-  return Number.isFinite(height) ? height : Number.isFinite(width) ? width : 0;
+  if (Number.isFinite(height)) return height;
+  if (Number.isFinite(width)) return width;
+  return svg.getBoundingClientRect?.().height ?? 0;
 }
 
 /**
- * The post's own heart is the large (24px) icon in the action bar; comment rows carry small (12px)
- * hearts that may come earlier in the DOM, so document order alone picks the wrong one.
+ * True when the heart sits in the post's action bar: the smallest ancestor that also holds a
+ * Comment/Share/Save icon contains no other heart. For a comment's heart that ancestor is the whole
+ * post (all comments plus the bar), which holds many hearts.
+ */
+function inActionBar(svg: Element, actions: readonly Element[], hearts: readonly Element[]): boolean {
+  for (let node = svg.parentElement, depth = 0; node && depth < 10; node = node.parentElement, depth++) {
+    if (!actions.some((icon) => node!.contains(icon))) continue;
+    return hearts.filter((heart) => node!.contains(heart)).length === 1;
+  }
+  return false;
+}
+
+/**
+ * The post's own heart. Preferred: the heart in the action bar next to Comment/Share/Save. Fallback:
+ * the first large (24px) icon, since comment rows carry small (12px) hearts that may come earlier.
  */
 export function findPostLike(root: ParentNode, ctx: StrategyContext): { svg: Element; liked: boolean } | null {
   const active = queryAll(root, ctx.config.queries.likeActive).map((svg) => ({ svg, liked: true }));
   const inactive = queryAll(root, ctx.config.queries.likeInactive).map((svg) => ({ svg, liked: false }));
   const all = [...active, ...inactive];
   if (all.length === 0) return null;
+  const byOrder = (a: { svg: Element }, b: { svg: Element }): number => (a.svg.compareDocumentPosition(b.svg) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+  const actions = queryAll(root, ctx.config.queries.postActions);
+  const hearts = all.map(({ svg }) => svg);
+  const bar = actions.length > 0 ? all.filter(({ svg }) => inActionBar(svg, actions, hearts)) : [];
+  if (bar.length > 0) return bar.sort(byOrder)[0] ?? null;
   const large = all.filter(({ svg }) => svgSize(svg) >= 16);
   const pool = large.length > 0 ? large : all;
-  pool.sort((a, b) => (a.svg.compareDocumentPosition(b.svg) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
-  return pool[0] ?? null;
+  return pool.sort(byOrder)[0] ?? null;
 }
 
 const LIKE_SETTLE_CHECKS = 8;

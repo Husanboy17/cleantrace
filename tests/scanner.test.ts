@@ -127,6 +127,27 @@ describe('post scan', () => {
   });
 });
 
+describe('post heart without size hints', () => {
+  function livePost(postLiked: boolean, commentLiked: boolean) {
+    const bare = (label: string): HTMLElement => h('svg', { 'aria-label': label });
+    const comments = h('ul', {}, ...Array.from({ length: 5 }, (_, i) => h('li', {}, h('span', {}, `c${i}`), h('button', {}, bare(i === 0 && commentLiked ? 'Unlike' : 'Like')))));
+    const like = h('button', {}, bare(postLiked ? 'Unlike' : 'Like'));
+    mount(h('main', {}, h('header', {}, h('a', { href: `/${TARGET}/` }, TARGET)), comments, h('section', {}, h('span', {}, like), h('span', {}, h('button', {}, bare('Comment'))), h('button', {}, bare('Share')), h('button', {}, bare('Save')))));
+    return like;
+  }
+
+  it('picks the heart next to Comment/Share/Save even when comment hearts come first', () => {
+    const like = livePost(true, false);
+    expect(findPostLike(document, context('/p/AAA/'))?.svg).toBe(like.querySelector('svg'));
+    expect(findPostLike(document, context('/p/AAA/'))?.liked).toBe(true);
+  });
+
+  it('does not mistake a liked comment for a liked post', () => {
+    livePost(false, true);
+    expect(findPostLike(document, context('/p/AAA/'))?.liked).toBe(false);
+  });
+});
+
 describe('post owner', () => {
   it('reads the author from the post header, not from commenters', async () => {
     postPage({ liked: true, comments: [comment('someone', 'hi')] });

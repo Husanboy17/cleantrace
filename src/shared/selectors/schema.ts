@@ -33,6 +33,7 @@ export const QUERY_KEYS = [
   'commentOptions',
   'loadMoreComments',
   'activityItem',
+  'postActions',
 ] as const;
 
 export type KeywordKey = (typeof KEYWORD_KEYS)[number];

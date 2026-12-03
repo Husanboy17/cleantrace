@@ -83,12 +83,12 @@ describe('SelectorRegistry', () => {
 
   it('refreshes from the endpoint, validates and caches the result', async () => {
     const storage = createMemoryStorage();
-    const fetchFn = vi.fn(async () => jsonResponse(withVersion(3)));
+    const fetchFn = vi.fn(async () => jsonResponse(withVersion(10)));
     const registry = new SelectorRegistry({ storage, endpoint: ENDPOINT, fetchFn, now: () => 5000 });
 
-    expect(await registry.refresh()).toEqual({ ok: true, version: 3 });
+    expect(await registry.refresh()).toEqual({ ok: true, version: 10 });
     expect(registry.currentSource).toBe('remote');
-    expect(storage.data.get(SELECTOR_CACHE_KEY)).toMatchObject({ fetchedAt: 5000, config: { version: 3 } });
+    expect(storage.data.get(SELECTOR_CACHE_KEY)).toMatchObject({ fetchedAt: 5000, config: { version: 10 } });
     expect(fetchFn).toHaveBeenCalledWith(ENDPOINT, expect.objectContaining({ credentials: 'omit', method: 'GET' }));
   });
 

@@ -153,3 +153,10 @@ describe('live scan counts', () => {
     expect(summarize([failed, item()], 3)).toEqual({ cleaned: 4, unavailable: 0, failedOrSkipped: 1, total: 2 });
   });
 });
+
+describe('user exclusions', () => {
+  it('does not count unticked items as failed or skipped', () => {
+    const items = [item(), item({ id: 'x', status: 'skipped', errorReason: 'Excluded by user' })];
+    expect(summarize(items)).toEqual({ cleaned: 1, unavailable: 0, failedOrSkipped: 0, total: 1 });
+  });
+});

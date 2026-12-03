@@ -4,7 +4,10 @@ import { sendRequest, type SettingsView } from '@/shared/messaging';
 import type { TraceCategory, TraceItem, TraceAuditSummary } from '@/core/parser/types';
 import { TRACE_CATEGORIES } from '@/core/parser/types';
 import { estimateDurationMs } from '@/core/report/estimate';
+import { EXCLUDED_BY_USER_REASON } from '@/core/report/exporter';
 import { isLiveItem } from '@/core/engine/liveItems';
+import { parseDiagnosticNotes } from '@/core/report/debugReport';
+import DiagnosticsPanel from './DiagnosticsPanel.vue';
 import type { MessageKey } from '@/shared/i18n';
 import { useI18n } from '../composables/useI18n';
 import { getStore } from '../composables/useStore';
@@ -19,13 +22,24 @@ const excluded = ref(new Set<string>());
 const expanded = ref(false);
 const settings = ref<SettingsView | null>(null);
 const busy = ref(false);
+const scanJob = ref(false);
 
 onMounted(async () => {
   const store = await getStore();
-  const [job, all, view] = await Promise.all([store.getJob(props.jobId), store.getItemsByJob(props.jobId), sendRequest('getSettings', {})]);
+  const [job, all, view, logs] = await Promise.all([
+    store.getJob(props.jobId),
+    store.getItemsByJob(props.jobId),
+    sendRequest('getSettings', {}),
+    store.getAuditLogs(props.jobId),
+  ]);
   items.value = all.filter((i) => i.status === 'pending').sort((a, b) => a.seq - b.seq);
   summary.value = job?.summary ?? null;
   settings.value = view;
+  scanJob.value = all.some((i) => i.sourcePath === 'live_scan') || parseDiagnosticNotes(logs).length > 0;
+  if (scanJob.value) {
+    excluded.value = new Set(items.value.map((i) => i.id));
+    expanded.value = true;
+  }
 });
 
 const counts = computed(() => {
@@ -35,7 +49,9 @@ const counts = computed(() => {
 });
 const liveOnly = computed(() => items.value.length > 0 && items.value.every(isLiveItem));
 const visibleCategories = computed(() =>
-  TRACE_CATEGORIES.filter((c) => counts.value[c] > 0 || (!liveOnly.value && ['comment', 'dm_share', 'like'].includes(c))),
+  TRACE_CATEGORIES.filter(
+    (c) => counts.value[c] > 0 || (!liveOnly.value && (scanJob.value ? ['comment', 'like'] : ['comment', 'dm_share', 'like']).includes(c)),
+  ),
 );
 const selectedCount = computed(() => items.value.length - excluded.value.size);
 const estimate = computed(() =>
@@ -58,13 +74,14 @@ function toggleAll(): void {
 
 function describe(item: TraceItem): string {
   if (isLiveItem(item)) return t('review.liveRow');
+  if (item.sourcePath === 'live_scan' && item.category === 'like') return t('review.likeRow');
   return item.previewText || item.sourceUrl || item.threadTitle || `@${item.targetUsername}`;
 }
 
 async function start(): Promise<void> {
   busy.value = true;
   const store = await getStore();
-  for (const id of excluded.value) await store.updateTraceItemStatus(id, 'skipped', 'Excluded by user');
+  for (const id of excluded.value) await store.updateTraceItemStatus(id, 'skipped', EXCLUDED_BY_USER_REASON);
   emit('start');
 }
 </script>
@@ -81,9 +98,11 @@ async function start(): Promise<void> {
       </div>
     </div>
 
+    <p v-if="scanJob && items.length > 0" class="text-sm text-slate-600 dark:text-slate-300">{{ t('review.scanIntro') }}</p>
+
     <p v-if="liveOnly" class="rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">{{ t('review.liveNote') }}</p>
 
-    <p v-if="items.length === 0" class="rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">{{ t('review.empty') }}</p>
+    <p v-if="items.length === 0" class="rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">{{ t(scanJob ? 'review.scanEmpty' : 'review.empty') }}</p>
 
     <div v-else class="rounded-xl border border-slate-200 dark:border-slate-800">
       <button type="button" class="flex w-full items-center justify-between px-3 py-2 text-sm font-medium" :aria-expanded="expanded" @click="expanded = !expanded">
@@ -100,13 +119,24 @@ async function start(): Promise<void> {
               <input type="checkbox" class="mt-0.5 accent-teal-600" :checked="!excluded.has(item.id)" @change="toggle(item.id)" />
               <span class="min-w-0 flex-1">
                 <span class="block font-medium text-slate-500">{{ t(`category.${item.category}` as MessageKey) }} · @{{ item.targetUsername }}<template v-if="item.threadTitle"> · {{ item.threadTitle }}</template></span>
-                <span class="block truncate">{{ describe(item) }}</span>
+                <span class="block" :class="scanJob ? 'break-words' : 'truncate'">{{ describe(item) }}</span>
+                <a
+                  v-if="scanJob && item.sourceUrl"
+                  :href="item.sourceUrl"
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  class="text-teal-700 underline dark:text-teal-300"
+                  @click.stop
+                  >{{ t('review.openPost') }}</a
+                >
               </span>
             </label>
           </li>
         </ul>
       </div>
     </div>
+
+    <DiagnosticsPanel v-if="scanJob" :job-id="jobId" :open="items.length === 0" />
 
     <div v-if="summary?.warnings.length || summary?.filesSkipped.length" class="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
       <p class="font-semibold">{{ t('review.warnings') }}</p>

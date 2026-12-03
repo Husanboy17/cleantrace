@@ -1,0 +1,215 @@
+import type { Diagnostics, ScanRequest, ScanResponse } from '@/shared/messaging/protocol';
+import { normalizeText, query, queryAll, safeClick, textContainsKeyword, closestInteractive } from './dom/helpers';
+import { checkAbort, keywords, rateLimitOutcome, waitFor } from './strategies/common';
+import { StepAbortedError, type StrategyContext } from './strategies/types';
+
+const POST_PATH_RE = /\/(p|reel|tv)\/([A-Za-z0-9_-]{1,64})(?:\/|$)/;
+const MAX_LABELS = 60;
+const MAX_COMMENT_PAGES = 3;
+
+export function canonicalPostPath(href: string): string | null {
+  const match = POST_PATH_RE.exec(href);
+  return match ? `/${match[1]}/${match[2]}/` : null;
+}
+
+function mainRoot(ctx: StrategyContext): ParentNode {
+  return query(ctx.doc, ctx.config, 'mainContent')[0] ?? ctx.doc.body;
+}
+
+/** Icon names only (aria-labels of SVGs): enough to see which UI language and controls Instagram rendered, without page content. */
+function svgLabels(root: ParentNode): string[] {
+  const labels = new Set<string>();
+  for (const svg of Array.from(root.querySelectorAll('svg[aria-label]'))) {
+    const label = svg.getAttribute('aria-label')?.trim();
+    if (label && label.length <= 80) labels.add(label);
+    if (labels.size >= MAX_LABELS) break;
+  }
+  return [...labels];
+}
+
+function diagnostics(ctx: StrategyContext, step: Diagnostics['step'], probes: Record<string, number>, notes: string[]): Diagnostics {
+  return { step, path: ctx.location.pathname.slice(0, 300), probes, labels: svgLabels(mainRoot(ctx)), notes: notes.slice(0, 20) };
+}
+
+function unavailableReason(ctx: StrategyContext): 'private' | 'not_found' | null {
+  const text = (mainRoot(ctx) as Element).textContent ?? '';
+  if (textContainsKeyword(text, keywords(ctx, 'privateAccount'))) return 'private';
+  if (textContainsKeyword(text, keywords(ctx, 'unavailable'))) return 'not_found';
+  return null;
+}
+
+function collectPostPaths(ctx: StrategyContext): string[] {
+  const paths = new Set<string>();
+  for (const link of Array.from(mainRoot(ctx).querySelectorAll(ctx.config.queries.postLink.join(', ')))) {
+    const path = canonicalPostPath(link.getAttribute('href') ?? '');
+    if (path) paths.add(path);
+  }
+  return [...paths];
+}
+
+function scrollPage(ctx: StrategyContext): void {
+  const scroller = ctx.doc.scrollingElement ?? ctx.doc.documentElement;
+  scroller.scrollTop = scroller.scrollHeight;
+  ctx.doc.defaultView?.dispatchEvent(new Event('scroll'));
+}
+
+export async function scanProfile(request: Extract<ScanRequest, { kind: 'profile' }>, ctx: StrategyContext): Promise<ScanResponse> {
+  const notes: string[] = [];
+  const first = await waitFor(ctx, () => (collectPostPaths(ctx).length > 0 || unavailableReason(ctx) ? true : null));
+  const limited = rateLimitOutcome(ctx);
+  if (limited?.status === 'rate_limited') return limited;
+
+  const reason = unavailableReason(ctx);
+  if (reason && collectPostPaths(ctx).length === 0) {
+    return { status: 'unavailable', reason, diagnostics: diagnostics(ctx, 'profile', { postLinks: 0 }, [`unavailable:${reason}`]) };
+  }
+  if (!first) notes.push('no post links appeared before timeout');
+
+  let paths = collectPostPaths(ctx);
+  const maxScrolls = Math.ceil(request.maxPosts / 12) + 2;
+  let scrolls = 0;
+  while (paths.length < request.maxPosts && scrolls < maxScrolls) {
+    checkAbort(ctx);
+    scrolls++;
+    scrollPage(ctx);
+    await ctx.pause(1500 + Math.round(Math.random() * 1000));
+    const before = paths.length;
+    await waitFor(ctx, () => (collectPostPaths(ctx).length > before ? true : null));
+    paths = collectPostPaths(ctx);
+    if (paths.length === before) {
+      notes.push(`no new posts after scroll ${scrolls}`);
+      break;
+    }
+  }
+
+  const probes = {
+    postLinks: paths.length,
+    anchors: mainRoot(ctx).querySelectorAll('a[href]').length,
+    scrolls,
+    articles: mainRoot(ctx).querySelectorAll('article').length,
+  };
+  return { status: 'profile', posts: paths.slice(0, request.maxPosts), diagnostics: diagnostics(ctx, 'profile', probes, notes) };
+}
+
+function svgSize(svg: Element): number {
+  const height = Number.parseFloat(svg.getAttribute('height') ?? '');
+  const width = Number.parseFloat(svg.getAttribute('width') ?? '');
+  return Number.isFinite(height) ? height : Number.isFinite(width) ? width : 0;
+}
+
+/**
+ * The post's own heart is the large (24px) icon in the action bar; comment rows carry small (12px)
+ * hearts that may come earlier in the DOM, so document order alone picks the wrong one.
+ */
+export function findPostLike(root: ParentNode, ctx: StrategyContext): { svg: Element; liked: boolean } | null {
+  const active = queryAll(root, ctx.config.queries.likeActive).map((svg) => ({ svg, liked: true }));
+  const inactive = queryAll(root, ctx.config.queries.likeInactive).map((svg) => ({ svg, liked: false }));
+  const all = [...active, ...inactive];
+  if (all.length === 0) return null;
+  const large = all.filter(({ svg }) => svgSize(svg) >= 16);
+  const pool = large.length > 0 ? large : all;
+  pool.sort((a, b) => (a.svg.compareDocumentPosition(b.svg) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  return pool[0] ?? null;
+}
+
+function profileHref(username: string): RegExp {
+  return new RegExp(`^(?:https:\\/\\/www\\.instagram\\.com)?/${username.replace(/\./g, '\\.')}/?$`, 'i');
+}
+
+/** A comment row: the nearest list item, or the closest ancestor that also holds the comment's timestamp. */
+export function commentContainer(anchor: Element, stop: ParentNode): Element | null {
+  const li = anchor.closest('li');
+  if (li) return li;
+  let node: Element | null = anchor.parentElement;
+  for (let depth = 0; node && node !== stop && depth < 8; depth++, node = node.parentElement) {
+    if (node.querySelector('time')) return node;
+  }
+  return null;
+}
+
+/** Comment body text: the longest dir="auto" text block in the row that is not the author link itself. */
+export function commentText(container: Element, author: string): string {
+  let best = '';
+  for (const el of Array.from(container.querySelectorAll('[dir="auto"]'))) {
+    if (el.closest('a[href]')) continue;
+    const text = (el.textContent ?? '').trim();
+    if (text.length > best.length && normalizeText(text) !== normalizeText(author)) best = text;
+  }
+  if (best) return best;
+  const clone = (container.textContent ?? '').replace(author, '').trim();
+  return clone.slice(0, 500);
+}
+
+export function findOwnComments(root: ParentNode, ownUsername: string): Array<{ container: Element; text: string }> {
+  const pattern = profileHref(ownUsername);
+  const seen = new Set<Element>();
+  const result: Array<{ container: Element; text: string }> = [];
+  for (const anchor of Array.from(root.querySelectorAll('a[href]'))) {
+    if (!pattern.test(anchor.getAttribute('href') ?? '')) continue;
+    if (!normalizeText(anchor.textContent).includes(normalizeText(ownUsername))) continue;
+    const container = commentContainer(anchor, root);
+    if (!container || seen.has(container)) continue;
+    if (!container.querySelector('time')) continue;
+    seen.add(container);
+    const text = commentText(container, ownUsername).slice(0, 500);
+    if (text) result.push({ container, text });
+  }
+  return result;
+}
+
+async function expandComments(ctx: StrategyContext, root: ParentNode): Promise<number> {
+  let clicks = 0;
+  for (; clicks < MAX_COMMENT_PAGES; clicks++) {
+    checkAbort(ctx);
+    const more = queryAll(root, ctx.config.queries.loadMoreComments)[0];
+    const button = closestInteractive(more ?? null) ?? (more as HTMLElement | undefined) ?? null;
+    if (!button || !safeClick(button)) break;
+    await ctx.pause(1800 + Math.round(Math.random() * 1200));
+  }
+  return clicks;
+}
+
+export async function scanPost(request: Extract<ScanRequest, { kind: 'post' }>, ctx: StrategyContext): Promise<ScanResponse> {
+  const notes: string[] = [];
+  const root = mainRoot(ctx);
+  const like = await waitFor(ctx, () => findPostLike(mainRoot(ctx), ctx) ?? (unavailableReason(ctx) ? 'gone' : null));
+  const limited = rateLimitOutcome(ctx);
+  if (limited?.status === 'rate_limited') return limited;
+  if (like === 'gone') return { status: 'unavailable', reason: 'not_found', diagnostics: diagnostics(ctx, 'post', {}, ['post unavailable']) };
+  if (!like) notes.push('like button not recognised');
+
+  let expanded = 0;
+  let comments: Array<{ text: string }> = [];
+  if (request.wantComments) {
+    expanded = await expandComments(ctx, root);
+    comments = findOwnComments(mainRoot(ctx), request.ownUsername).map(({ text }) => ({ text }));
+    if (comments.length === 0) notes.push('no comments by own account found');
+  }
+
+  const scope = mainRoot(ctx);
+  const probes = {
+    likeActive: queryAll(scope, ctx.config.queries.likeActive).length,
+    likeInactive: queryAll(scope, ctx.config.queries.likeInactive).length,
+    ownProfileLinks: Array.from(scope.querySelectorAll('a[href]')).filter((a) => profileHref(request.ownUsername).test(a.getAttribute('href') ?? '')).length,
+    listItems: scope.querySelectorAll('li').length,
+    timeElements: scope.querySelectorAll('time').length,
+    commentOptions: queryAll(scope, ctx.config.queries.commentOptions).length,
+    loadMoreClicks: expanded,
+    ownComments: comments.length,
+  };
+  return {
+    status: 'post',
+    liked: like ? like.liked : null,
+    comments: request.wantComments ? comments.slice(0, 50) : [],
+    diagnostics: diagnostics(ctx, 'post', probes, notes),
+  };
+}
+
+export async function runScan(request: ScanRequest, ctx: StrategyContext): Promise<ScanResponse> {
+  try {
+    return request.kind === 'profile' ? await scanProfile(request, ctx) : await scanPost(request, ctx);
+  } catch (error) {
+    if (error instanceof StepAbortedError || ctx.signal.aborted) return { status: 'aborted' };
+    return { status: 'failed', reason: error instanceof Error ? error.message.slice(0, 300) : 'Unknown error' };
+  }
+}

@@ -3,7 +3,7 @@ import type { RateLimiter } from '@/core/safety/rateLimiter';
 import type { EngineStateMachine, EngineState, ItemOutcome } from '@/core/engine/stateMachine';
 import type { JobState, AuditLogEntry, JobRecord } from '@/storage/db';
 import type { AlarmScheduler } from '@/shared/utils/alarms';
-import type { StepOutcome, StepTarget, StrategyId } from '@/shared/messaging/protocol';
+import type { ScanRequest, ScanResponse, StepOutcome, StepTarget, StrategyId } from '@/shared/messaging/protocol';
 
 export const RESUME_ALARM_NAME = 'cleantrace.resume';
 export { LIVE_ITEM_PREFIX } from '@/core/engine/liveItems';
@@ -31,6 +31,8 @@ export interface TabDriver {
   currentUrl(tabId: number): Promise<string | null>;
   navigate(tabId: number, url: string): Promise<void>;
   execute(tabId: number, request: StepRequest): Promise<StepOutcome>;
+  /** Read-only page inspection used by the live scan. */
+  scan(tabId: number, request: ScanRequest): Promise<ScanResponse>;
   abort(tabId: number): Promise<void>;
   /** What the driver itself is doing in the tab, so user-initiated navigation can be told apart. */
   activity(tabId: number): TabActivity;
@@ -101,6 +103,7 @@ export function toStepRequest(item: TraceItem): StepRequest | null {
       threadTitle: item.threadTitle?.slice(0, 200) ?? null,
       timestamp: item.timestamp,
       previewText: item.previewText.slice(0, 500),
+      authorUsername: item.authorUsername ?? null,
     },
   };
 }

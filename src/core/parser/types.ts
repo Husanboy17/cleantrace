@@ -4,7 +4,7 @@ export type TraceCategory = (typeof TRACE_CATEGORIES)[number];
 export const TRACE_STATUSES = ['pending', 'processing', 'cleaned', 'skipped', 'failed'] as const;
 export type TraceStatus = (typeof TRACE_STATUSES)[number];
 
-export type MatchReason = 'media_owner' | 'share_owner' | 'url' | 'mention' | 'title';
+export type MatchReason = 'media_owner' | 'share_owner' | 'url' | 'mention' | 'title' | 'live_scan';
 
 export interface TraceItem {
   id: string;
@@ -21,6 +21,8 @@ export interface TraceItem {
   sourcePath: string;
   status: TraceStatus;
   errorReason: string | null;
+  /** Set for items found by the live scan: the user's own handle, so deletion only touches their comment. */
+  authorUsername?: string | null;
 }
 
 export type CategoryCounts = Record<TraceCategory, number>;

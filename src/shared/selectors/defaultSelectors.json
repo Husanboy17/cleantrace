@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "updatedAt": "2026-12-03",
   "keywords": {
     "select": {
@@ -150,6 +150,19 @@
         "Foydalanuvchi topilmadi",
         "Sahifa topilmadi"
       ]
+    },
+    "privateAccount": {
+      "en": [
+        "This account is private",
+        "This Account is Private"
+      ],
+      "ru": [
+        "Это закрытый аккаунт"
+      ],
+      "uz": [
+        "Bu yopiq akkaunt",
+        "Yopiq akkaunt"
+      ]
     }
   },
   "queries": {
@@ -178,11 +191,13 @@
     ],
     "likeActive": [
       "svg[aria-label=\"Unlike\"]",
-      "svg[aria-label=\"Не нравится\"]"
+      "svg[aria-label=\"Не нравится\"]",
+      "svg[aria-label=\"Yoqtirishni bekor qilish\"]"
     ],
     "likeInactive": [
       "svg[aria-label=\"Like\"]",
-      "svg[aria-label=\"Нравится\"]"
+      "svg[aria-label=\"Нравится\"]",
+      "svg[aria-label=\"Yoqtirish\"]"
     ],
     "messageList": [
       "[role=\"grid\"]",
@@ -209,6 +224,22 @@
     "mainContent": [
       "main",
       "[role=\"main\"]"
+    ],
+    "postLink": [
+      "a[href*=\"/p/\"]",
+      "a[href*=\"/reel/\"]",
+      "a[href*=\"/tv/\"]"
+    ],
+    "commentOptions": [
+      "svg[aria-label=\"Comment Options\"]",
+      "svg[aria-label=\"Comment options\"]",
+      "svg[aria-label=\"Параметры комментария\"]",
+      "svg[aria-label=\"Izoh parametrlari\"]"
+    ],
+    "loadMoreComments": [
+      "svg[aria-label=\"Load more comments\"]",
+      "svg[aria-label=\"Загрузить другие комментарии\"]",
+      "svg[aria-label=\"Ещё комментарии\"]"
     ]
   }
 }

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { normalizeLoosePath, normalizeTargets, parseMetaArchive, type ArchiveSource } from '@/core/parser';
-import { buildLiveItems, DEFAULT_LIVE_AREAS, LIVE_AREAS, type LiveArea } from '@/core/engine/liveItems';
+import { sendRequest, type ScanArea } from '@/shared/messaging';
 import { createId } from '@/shared/utils/ids';
 import type { MessageKey } from '@/shared/i18n';
 import { useI18n } from '../composables/useI18n';
 import { getStore } from '../composables/useStore';
 
-const emit = defineEmits<{ ready: [jobId: string] }>();
+const emit = defineEmits<{ ready: [jobId: string]; scanning: [jobId: string] }>();
 const { t } = useI18n();
 
 const targetsInput = ref('');
@@ -17,11 +17,17 @@ const ownerName = ref('');
 const dragging = ref(false);
 const progress = ref<{ done: number; total: number } | null>(null);
 const error = ref<string | null>(null);
-const liveAreas = ref<LiveArea[]>([...DEFAULT_LIVE_AREAS]);
+const liveAreas = ref<ScanArea[]>(['comment', 'like']);
+const ownInput = ref('');
+const maxPosts = ref(12);
+const starting = ref(false);
+const SCAN_AREAS: readonly ScanArea[] = ['comment', 'like'];
+const POST_LIMITS = [6, 12, 24, 48] as const;
 const fileInput = ref<HTMLInputElement | null>(null);
 
 const targets = computed(() => normalizeTargets(targetsInput.value));
-const liveLabels: Record<LiveArea, MessageKey> = { comment: 'setup.liveComments', dm_share: 'setup.liveDm', like: 'setup.liveLikes' };
+const liveLabels: Record<ScanArea, MessageKey> = { comment: 'setup.liveComments', like: 'setup.liveLikes' };
+const ownUsername = computed(() => normalizeTargets(ownInput.value)[0] ?? null);
 
 function pick(list: FileList | null | undefined): void {
   files.value = list ? Array.from(list).filter((f) => /\.(zip|json)$/i.test(f.name)) : [];
@@ -70,12 +76,22 @@ async function buildFromArchive(): Promise<void> {
 
 async function buildLive(): Promise<void> {
   if (targets.value.length === 0) return void (error.value = t('setup.targetInvalid'));
+  if (!ownUsername.value) return void (error.value = t('setup.ownUsernameInvalid'));
   if (liveAreas.value.length === 0) return void (error.value = t('setup.liveNone'));
-  const jobId = createId();
-  const store = await getStore();
-  await store.createJob(jobId, targets.value);
-  await store.insertTraceItems(jobId, buildLiveItems(jobId, targets.value, liveAreas.value));
-  emit('ready', jobId);
+  starting.value = true;
+  try {
+    error.value = null;
+    const jobId = createId();
+    const store = await getStore();
+    await store.createJob(jobId, targets.value);
+    const { started } = await sendRequest('startLiveScan', { jobId, ownUsername: ownUsername.value, areas: [...liveAreas.value], maxPosts: maxPosts.value });
+    if (!started) throw new Error('busy');
+    emit('scanning', jobId);
+  } catch (e) {
+    error.value = t('error.generic', { error: e instanceof Error ? e.message : String(e) });
+  } finally {
+    starting.value = false;
+  }
 }
 </script>
 
@@ -159,12 +175,35 @@ async function buildLive(): Promise<void> {
 
     <div v-else class="space-y-3">
       <p class="text-sm text-slate-600 dark:text-slate-300">{{ t('setup.liveIntro') }}</p>
-      <label v-for="area in LIVE_AREAS" :key="area" class="flex items-center gap-2 text-sm">
+      <label class="block space-y-1 text-sm">
+        <span class="font-medium">{{ t('setup.ownUsername') }}</span>
+        <input
+          v-model="ownInput"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="@username"
+          class="w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 focus:border-teal-600 focus:outline-none dark:border-slate-700"
+        />
+        <span class="block text-xs text-slate-500">{{ t('setup.ownUsernameHint') }}</span>
+      </label>
+      <label v-for="area in SCAN_AREAS" :key="area" class="flex items-center gap-2 text-sm">
         <input v-model="liveAreas" type="checkbox" :value="area" class="accent-teal-600" />
         {{ t(liveLabels[area]) }}
       </label>
-      <button type="button" :disabled="!targets.length" class="w-full rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50" @click="buildLive">
-        {{ t('setup.liveStart') }}
+      <label class="flex items-center justify-between gap-2 text-sm">
+        <span>{{ t('setup.maxPosts') }}</span>
+        <select v-model.number="maxPosts" class="rounded-lg border border-slate-300 bg-transparent px-2 py-1 dark:border-slate-700">
+          <option v-for="n in POST_LIMITS" :key="n" :value="n">{{ n }}</option>
+        </select>
+      </label>
+      <button
+        type="button"
+        :disabled="!targets.length || !ownUsername || starting"
+        class="w-full rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+        @click="buildLive"
+      >
+        {{ t('setup.liveScanStart') }}
       </button>
     </div>
 

@@ -44,6 +44,60 @@ export const TelemetrySchema = z
   })
   .strict();
 
+const UsernameSchema = z.string().regex(/^[a-z0-9._]{1,30}$/);
+const PostPathSchema = z.string().regex(/^\/(?:p|reel|tv)\/[A-Za-z0-9_-]{1,64}\/$/);
+
+export const DiagnosticsSchema = z
+  .object({
+    step: z.enum(['profile', 'post']),
+    path: z.string().max(300),
+    probes: z.record(z.string().max(40), Count),
+    labels: z.array(z.string().max(80)).max(60),
+    notes: z.array(z.string().max(200)).max(20),
+  })
+  .strict();
+export type Diagnostics = z.infer<typeof DiagnosticsSchema>;
+
+export const ScanRequestSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('profile'), targetUsername: UsernameSchema, maxPosts: z.number().int().min(1).max(100) }).strict(),
+  z.object({ kind: z.literal('post'), ownUsername: UsernameSchema, wantLike: z.boolean(), wantComments: z.boolean() }).strict(),
+]);
+export type ScanRequest = z.infer<typeof ScanRequestSchema>;
+
+const RateLimitSignalSchema = z.enum(['http_429', 'try_again_later', 'action_blocked']);
+
+export const ScanResponseSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('profile'), posts: z.array(PostPathSchema).max(100), diagnostics: DiagnosticsSchema }).strict(),
+  z
+    .object({
+      status: z.literal('post'),
+      liked: z.boolean().nullable(),
+      comments: z.array(z.object({ text: z.string().max(500) }).strict()).max(50),
+      diagnostics: DiagnosticsSchema,
+    })
+    .strict(),
+  z.object({ status: z.literal('unavailable'), reason: z.enum(['private', 'not_found']), diagnostics: DiagnosticsSchema }).strict(),
+  z.object({ status: z.literal('rate_limited'), signal: RateLimitSignalSchema }).strict(),
+  z.object({ status: z.literal('failed'), reason: z.string().max(300) }).strict(),
+  z.object({ status: z.literal('aborted') }).strict(),
+]);
+export type ScanResponse = z.infer<typeof ScanResponseSchema>;
+
+export const ScanAreaSchema = z.enum(['comment', 'like']);
+export type ScanArea = z.infer<typeof ScanAreaSchema>;
+
+export const ScanProgressSchema = z
+  .object({
+    jobId: z.string().min(1).max(128),
+    phase: z.enum(['profile', 'posts', 'done', 'stopped', 'error']),
+    visited: Count,
+    total: Count,
+    found: z.object({ comment: Count, like: Count }).strict(),
+    error: z.string().max(300).nullable(),
+  })
+  .strict();
+export type ScanProgress = z.infer<typeof ScanProgressSchema>;
+
 export const STRATEGY_IDS = ['comments', 'dm', 'likes', 'repost'] as const;
 export const StrategyIdSchema = z.enum(STRATEGY_IDS);
 
@@ -56,6 +110,7 @@ export const StepTargetSchema = z
     threadTitle: z.string().max(200).nullable(),
     timestamp: z.number().int().nullable(),
     previewText: z.string().max(500),
+    authorUsername: UsernameSchema.nullable().optional(),
   })
   .strict();
 
@@ -64,7 +119,7 @@ export const StepOutcomeSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('already_gone') }).strict(),
   z.object({ status: z.literal('not_found'), reason: z.string().max(300) }).strict(),
   z.object({ status: z.literal('failed'), reason: z.string().max(300) }).strict(),
-  z.object({ status: z.literal('rate_limited'), signal: z.enum(['http_429', 'try_again_later', 'action_blocked']) }).strict(),
+  z.object({ status: z.literal('rate_limited'), signal: RateLimitSignalSchema }).strict(),
   z.object({ status: z.literal('needs_navigation'), url: InstagramUrlSchema }).strict(),
   z.object({ status: z.literal('aborted') }).strict(),
 ]);
@@ -153,6 +208,29 @@ export const requestDefinitions = {
     request: z.object({}).strict(),
     response: z.object({ wiped: z.literal(true) }).strict(),
   },
+  scanPage: {
+    request: ScanRequestSchema,
+    response: ScanResponseSchema,
+  },
+  startLiveScan: {
+    request: z
+      .object({
+        jobId: z.string().min(1).max(128),
+        ownUsername: UsernameSchema,
+        areas: z.array(ScanAreaSchema).min(1).max(2),
+        maxPosts: z.number().int().min(1).max(100),
+      })
+      .strict(),
+    response: z.object({ started: z.boolean() }).strict(),
+  },
+  stopLiveScan: {
+    request: z.object({}).strict(),
+    response: z.object({ stopped: z.boolean() }).strict(),
+  },
+  getScanProgress: {
+    request: z.object({}).strict(),
+    response: z.object({ progress: ScanProgressSchema.nullable() }).strict(),
+  },
   contentReady: {
     request: z.object({ url: InstagramUrlSchema }).strict(),
     response: z.object({ acknowledged: z.literal(true) }).strict(),
@@ -167,6 +245,7 @@ export const eventDefinitions = {
   tabDisconnected: z.object({ tabId: TabIdSchema }).strict(),
   telemetry: TelemetrySchema,
   notice: z.object({ kind: z.enum(['tab_closed', 'navigated_away']), jobId: z.string().nullable() }).strict(),
+  scanProgress: ScanProgressSchema,
 } as const;
 
 export type RequestType = keyof typeof requestDefinitions;

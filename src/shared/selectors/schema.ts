@@ -11,6 +11,7 @@ export const KEYWORD_KEYS = [
   'tryAgainLater',
   'actionBlocked',
   'unavailable',
+  'privateAccount',
 ] as const;
 
 export const QUERY_KEYS = [
@@ -28,6 +29,9 @@ export const QUERY_KEYS = [
   'threadLink',
   'timestamp',
   'mainContent',
+  'postLink',
+  'commentOptions',
+  'loadMoreComments',
 ] as const;
 
 export type KeywordKey = (typeof KEYWORD_KEYS)[number];

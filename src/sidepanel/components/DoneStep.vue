@@ -6,6 +6,7 @@ import { countLiveRemovals } from '@/core/engine/liveItems';
 import { useI18n } from '../composables/useI18n';
 import { getStore } from '../composables/useStore';
 import { downloadText, openPrintView } from '../download';
+import DiagnosticsPanel from './DiagnosticsPanel.vue';
 
 const props = defineProps<{ jobId: string }>();
 const emit = defineEmits<{ retry: []; reset: [] }>();
@@ -65,6 +66,7 @@ async function retry(): Promise<void> {
       <button type="button" class="rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-700" @click="exportCsv">{{ t('done.exportCsv') }}</button>
       <button type="button" class="rounded-lg bg-teal-600 py-2.5 text-sm font-semibold text-white hover:bg-teal-700" @click="exportReport">{{ t('done.exportReport') }}</button>
     </div>
+    <DiagnosticsPanel :job-id="jobId" :open="summary.failedOrSkipped > 0 && summary.cleaned === 0" />
     <button type="button" class="w-full rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" @click="emit('reset')">{{ t('done.newJob') }}</button>
   </section>
 </template>

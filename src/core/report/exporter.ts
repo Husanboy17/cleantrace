@@ -4,6 +4,7 @@ import { translate, type UiLocale, type MessageKey } from '@/shared/i18n';
 
 export const UTF8_BOM = '﻿';
 const ALREADY_GONE_REASON = 'Already deleted or unavailable';
+export const EXCLUDED_BY_USER_REASON = 'Excluded by user';
 
 export interface ReportSummary {
   cleaned: number;
@@ -24,6 +25,7 @@ export function summarize(items: readonly TraceItem[], liveRemoved = 0): ReportS
   const summary: ReportSummary = { cleaned: liveRemoved, unavailable: 0, failedOrSkipped: 0, total: 0 };
   for (const item of items) {
     if (isLiveItem(item) && item.status !== 'failed') continue;
+    if (item.status === 'skipped' && item.errorReason === EXCLUDED_BY_USER_REASON) continue;
     summary.total++;
     if (item.status === 'cleaned') summary.cleaned++;
     else if (item.status === 'skipped' && item.errorReason === ALREADY_GONE_REASON) summary.unavailable++;

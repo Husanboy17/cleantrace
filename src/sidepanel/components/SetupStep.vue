@@ -22,6 +22,7 @@ const ownInput = ref('');
 const maxPosts = ref(12);
 const maxItems = ref(200);
 const maxLikes = ref(50);
+const pace = ref<'fast' | 'safe'>('fast');
 const LIKE_LIMITS = [25, 50, 100, 200, 500] as const;
 const method = ref<'activity' | 'profile'>('activity');
 const ITEM_LIMITS = [100, 200, 500] as const;
@@ -96,6 +97,7 @@ async function buildLive(): Promise<void> {
       maxPosts: maxPosts.value,
       maxItems: maxItems.value,
       maxLikes: maxLikes.value,
+      pace: pace.value,
       method: method.value,
     });
     if (!started) throw new Error('busy');
@@ -225,7 +227,15 @@ async function buildLive(): Promise<void> {
             <option v-for="n in LIKE_LIMITS" :key="n" :value="n">{{ n }}</option>
           </select>
         </label>
-        <span class="block text-xs text-slate-500">{{ t('setup.maxLikesHint') }}</span>
+        <fieldset class="space-y-1 pt-1">
+          <label v-for="p in (['fast', 'safe'] as const)" :key="p" class="flex items-start gap-2">
+            <input v-model="pace" type="radio" :value="p" class="mt-1 accent-teal-600" />
+            <span>
+              <span class="block font-medium">{{ t(p === 'fast' ? 'setup.paceFast' : 'setup.paceSafe') }}</span>
+              <span class="block text-xs text-slate-500">{{ t(p === 'fast' ? 'setup.paceFastHint' : 'setup.paceSafeHint') }}</span>
+            </span>
+          </label>
+        </fieldset>
       </div>
       <label v-if="method === 'profile'" class="flex items-center justify-between gap-2 text-sm">
         <span>{{ t('setup.maxPosts') }}</span>

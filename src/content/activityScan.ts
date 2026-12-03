@@ -1,5 +1,5 @@
 import type { Diagnostics, ScanRequest, ScanResponse } from '@/shared/messaging/protocol';
-import { query, safeClick } from './dom/helpers';
+import { query } from './dom/helpers';
 import {
   checkboxes,
   controlLabels,
@@ -62,34 +62,3 @@ export async function scanActivityComments(request: Extract<ScanRequest, { kind:
   return { status: 'activityComments', comments: found.slice(0, 500), diagnostics: diagnostics(ctx, 'activityComments', probes, notes) };
 }
 
-function likeTiles(ctx: StrategyContext): HTMLElement[] {
-  return query(ctx.doc, ctx.config, 'activityItem').filter((el) => !el.closest('[role="dialog"]'));
-}
-
-/**
- * Opens the n-th tile of the "Your activity → Likes" grid. Tiles carry no link or owner, so the only
- * way to learn whose post it is: click it and let the background read the post page it leads to.
- */
-export async function scanLikeTile(request: Extract<ScanRequest, { kind: 'likeTile' }>, ctx: StrategyContext): Promise<ScanResponse> {
-  const notes: string[] = [];
-  await waitFor(ctx, () => (likeTiles(ctx).length > 0 ? true : null));
-  const limited = rateLimitOutcome(ctx);
-  if (limited?.status === 'rate_limited') return limited;
-
-  let scrolls = 0;
-  while (likeTiles(ctx).length <= request.index && scrolls < MAX_SCROLLS) {
-    checkAbort(ctx);
-    scrolls++;
-    if (!(await scrollForMore(ctx, () => likeTiles(ctx).length))) break;
-  }
-  const tiles = likeTiles(ctx);
-  const probes = { tiles: tiles.length, scrolls };
-  const tile = tiles[request.index];
-  if (!tile) {
-    if (tiles.length === 0) notes.push('no like tiles recognised');
-    return { status: 'likeTile', opened: false, tiles: tiles.length, diagnostics: diagnostics(ctx, 'likeTile', probes, notes) };
-  }
-  const opened = safeClick(tile);
-  if (!opened) notes.push('tile click refused');
-  return { status: 'likeTile', opened, tiles: tiles.length, diagnostics: diagnostics(ctx, 'likeTile', probes, notes) };
-}

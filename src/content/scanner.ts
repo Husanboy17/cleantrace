@@ -1,8 +1,9 @@
 import type { Diagnostics, ScanRequest, ScanResponse } from '@/shared/messaging/protocol';
-import { normalizeText, query, queryAll, safeClick, textContainsKeyword, closestInteractive } from './dom/helpers';
+import { normalizeText, pressEscape, query, queryAll, safeClick, textContainsKeyword, closestInteractive } from './dom/helpers';
 import { checkAbort, keywords, rateLimitOutcome, waitFor } from './strategies/common';
 import { StepAbortedError, type StrategyContext } from './strategies/types';
-import { scanActivityComments, scanLikeTile } from './activityScan';
+import { scanActivityComments } from './activityScan';
+import { controlLabels, scrollForMore } from './activity';
 import { canonicalPostPath } from '@/shared/instagramUrls';
 
 const MAX_LABELS = 60;
@@ -229,6 +230,80 @@ export async function scanPost(request: Extract<ScanRequest, { kind: 'post' }>, 
     owner: postOwner(mainRoot(ctx)),
     comments: request.wantComments ? comments.slice(0, 50) : [],
     diagnostics: diagnostics(ctx, 'post', probes, notes),
+  };
+}
+
+const MAX_TILE_SCROLLS = 40;
+
+function likeTiles(ctx: StrategyContext): HTMLElement[] {
+  return queryAll(ctx.doc, ctx.config.queries.activityItem).filter((el): el is HTMLElement => !el.closest('[role="dialog"]'));
+}
+
+function postRoot(ctx: StrategyContext): ParentNode {
+  const dialogs = query(ctx.doc, ctx.config, 'dialog');
+  return dialogs[dialogs.length - 1] ?? mainRoot(ctx);
+}
+
+/** Back to the likes grid after a tile opened a post: Escape closes a post modal, otherwise go back in history. */
+async function returnToGrid(ctx: StrategyContext, gridPath: string): Promise<boolean> {
+  const onGrid = (): true | null => (ctx.location.pathname === gridPath && likeTiles(ctx).length > 0 ? true : null);
+  if (query(ctx.doc, ctx.config, 'dialog').length > 0) {
+    pressEscape(ctx.doc);
+    if (await waitFor(ctx, onGrid)) return true;
+  }
+  if (ctx.location.pathname !== gridPath) ctx.doc.defaultView?.history.back();
+  return (await waitFor(ctx, onGrid)) === true;
+}
+
+/**
+ * Opens the n-th tile of the "Your activity → Likes" grid in place, reads the post's owner and like
+ * state from the modal or the client-side page it opens, then returns to the grid. Tiles carry no
+ * link or owner, so this is the only way to learn whose post a like belongs to.
+ */
+export async function scanLikeTile(request: Extract<ScanRequest, { kind: 'likeTile' }>, ctx: StrategyContext): Promise<ScanResponse> {
+  const notes: string[] = [];
+  const gridPath = ctx.location.pathname;
+  const report = (probes: Record<string, number>): Diagnostics => ({ step: 'likeTile', path: gridPath.slice(0, 300), probes, labels: controlLabels(ctx), notes: notes.slice(0, 20) });
+  const empty = { postPath: null, owner: null, liked: null, returned: true };
+  await waitFor(ctx, () => (likeTiles(ctx).length > 0 ? true : null));
+  const limited = rateLimitOutcome(ctx);
+  if (limited?.status === 'rate_limited') return limited;
+
+  let scrolls = 0;
+  while (likeTiles(ctx).length <= request.index && scrolls < MAX_TILE_SCROLLS) {
+    checkAbort(ctx);
+    scrolls++;
+    if (!(await scrollForMore(ctx, () => likeTiles(ctx).length))) break;
+  }
+  const tiles = likeTiles(ctx);
+  const tile = tiles[request.index];
+  if (!tile || !safeClick(tile)) {
+    notes.push(tiles.length === 0 ? 'no like tiles recognised' : tile ? 'tile click refused' : 'end of likes list');
+    return { status: 'likeTile', opened: false, tiles: tiles.length, ...empty, diagnostics: report({ tiles: tiles.length, scrolls }) };
+  }
+
+  const postPath = await waitFor(ctx, () => canonicalPostPath(ctx.location.pathname));
+  if (!postPath) {
+    notes.push('tile click did not open a post');
+    return { status: 'likeTile', opened: true, tiles: tiles.length, ...empty, diagnostics: report({ tiles: tiles.length, scrolls }) };
+  }
+  const owner = await waitFor(ctx, () => postOwner(postRoot(ctx)));
+  const like = findPostLike(postRoot(ctx), ctx);
+  const inModal = query(ctx.doc, ctx.config, 'dialog').length > 0 ? 1 : 0;
+  const warning = rateLimitOutcome(ctx);
+  if (warning?.status === 'rate_limited') return warning;
+  if (!owner) notes.push('post owner not recognised');
+  const returned = await returnToGrid(ctx, gridPath);
+  if (!returned) notes.push('could not return to the likes grid');
+  return {
+    status: 'likeTile',
+    opened: true,
+    tiles: tiles.length,
+    postPath,
+    owner,
+    liked: like ? like.liked : null,
+    returned,
+    diagnostics: report({ tiles: tiles.length, scrolls, inModal, ownerFound: owner ? 1 : 0, likeFound: like ? 1 : 0 }),
   };
 }
 

@@ -86,7 +86,18 @@ export const ScanResponseSchema = z.discriminatedUnion('status', [
       diagnostics: DiagnosticsSchema,
     })
     .strict(),
-  z.object({ status: z.literal('likeTile'), opened: z.boolean(), tiles: Count, diagnostics: DiagnosticsSchema }).strict(),
+  z
+    .object({
+      status: z.literal('likeTile'),
+      opened: z.boolean(),
+      tiles: Count,
+      postPath: PostPathSchema.nullable(),
+      owner: UsernameSchema.nullable(),
+      liked: z.boolean().nullable(),
+      returned: z.boolean(),
+      diagnostics: DiagnosticsSchema,
+    })
+    .strict(),
   z.object({ status: z.literal('unavailable'), reason: z.enum(['private', 'not_found']), diagnostics: DiagnosticsSchema }).strict(),
   z.object({ status: z.literal('rate_limited'), signal: RateLimitSignalSchema }).strict(),
   z.object({ status: z.literal('failed'), reason: z.string().max(300) }).strict(),
@@ -232,6 +243,7 @@ export const requestDefinitions = {
         maxPosts: z.number().int().min(1).max(100),
         maxItems: z.number().int().min(1).max(500),
         maxLikes: z.number().int().min(1).max(500),
+        pace: z.enum(['fast', 'safe']),
         method: z.enum(['activity', 'profile']),
       })
       .strict(),

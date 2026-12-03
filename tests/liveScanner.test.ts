@@ -143,15 +143,22 @@ describe('LiveScanner', () => {
 
 const LIKES = '/your_activity/interactions/likes/';
 
-/** A fake likes grid: tile n opens posts[n]; the post page reports its owner. */
-function likesGrid(posts: Array<[string, string, boolean]>) {
+/**
+ * A fake likes grid. Tile n reads posts[n] in place and stays on the grid; with `fullLoad` the click
+ * instead loads the post as a new page, so the reply is lost and the post page must be read.
+ */
+function likesGrid(posts: Array<[string, string, boolean]>, fullLoad = false) {
   const pages: Record<string, (req: ScanRequest, go: (path: string) => void) => ScanResponse> = {
     [LIKES]: (req, go) => {
       if (req.kind !== 'likeTile') throw new Error('unexpected request');
       const post = posts[req.index];
-      if (!post) return { status: 'likeTile', opened: false, tiles: posts.length, diagnostics: diag('likeTile', LIKES) };
-      go(post[0]);
-      return { status: 'likeTile', opened: true, tiles: posts.length, diagnostics: diag('likeTile', LIKES) };
+      const base = { tiles: posts.length, diagnostics: diag('likeTile', LIKES) };
+      if (!post) return { status: 'likeTile', opened: false, postPath: null, owner: null, liked: null, returned: true, ...base };
+      if (fullLoad) {
+        go(post[0]);
+        return { status: 'failed', reason: 'Messaging failed' };
+      }
+      return { status: 'likeTile', opened: true, postPath: post[0], owner: post[1].toLowerCase(), liked: post[2], returned: true, ...base };
     },
   };
   for (const [path, owner, liked] of posts) {
@@ -164,7 +171,7 @@ function likesGrid(posts: Array<[string, string, boolean]>) {
 }
 
 describe('LiveScanner, Your activity method', () => {
-  it('takes comments from the activity list and opens recent likes one by one', async () => {
+  it('takes comments from the activity list and checks recent likes in place on the grid', async () => {
     const { tabs, visited } = fakeTabs({
       '/your_activity/interactions/comments/': (req) => {
         expect(req).toEqual({ kind: 'activityComments', targets: ['target.user'], maxItems: 200 });
@@ -177,14 +184,9 @@ describe('LiveScanner, Your activity method', () => {
       ]),
     });
     const result = await scanner(tabs).scan({ ...options, areas: [...options.areas], ownUsername: null, method: 'activity', maxItems: 200, maxLikes: 10 });
-    expect(visited).toEqual([
-      '/your_activity/interactions/comments/',
-      LIKES, '/p/AAA/',
-      LIKES, '/reel/BBB/',
-      LIKES, '/p/CCC/',
-      LIKES,
-    ]);
-    expect(sleeps.filter((ms) => ms >= 8000)).toEqual([12000, 12000, 12000, 12000]);
+    expect(visited).toEqual(['/your_activity/interactions/comments/', LIKES]);
+    expect(sleeps.filter((ms) => ms >= 8000)).toEqual([]);
+    expect(sleeps.filter((ms) => ms === 2250)).toHaveLength(6);
     expect(result).toMatchObject({ phase: 'done', visited: 4, total: 4, found: { comment: 1, like: 2 } });
 
     const items = await store.getItemsByJob('job-1');
@@ -197,15 +199,28 @@ describe('LiveScanner, Your activity method', () => {
     expect(toStepRequest(likes[0]!)).toMatchObject({ strategy: 'likes', mode: 'archive', target: { sourceUrl: 'https://www.instagram.com/p/AAA/' } });
   });
 
-  it('stops at the cap, skips repeats and posts no longer liked, without the user’s handle', async () => {
-    const { tabs, visited } = fakeTabs(likesGrid([
+  it('uses the preset delay in the safe pace', async () => {
+    const { tabs } = fakeTabs(likesGrid([['/p/AAA/', 'target.user', true], ['/p/BBB/', 'target.user', true]]));
+    const result = await scanner(tabs).scan({ ...options, areas: ['like'], ownUsername: null, method: 'activity', maxLikes: 2, pace: 'safe' });
+    expect(sleeps.filter((ms) => ms >= 8000)).toEqual([12000]);
+    expect(result.found.like).toBe(2);
+  });
+
+  it('reads the post page when a tile click loads a new page', async () => {
+    const { tabs, visited } = fakeTabs(likesGrid([['/p/AAA/', 'target.user', true], ['/reel/BBB/', 'other', true]], true));
+    const result = await scanner(tabs).scan({ ...options, areas: ['like'], ownUsername: null, method: 'activity', maxLikes: 5 });
+    expect(visited).toEqual([LIKES, '/p/AAA/', LIKES, '/reel/BBB/', LIKES]);
+    expect(result).toMatchObject({ phase: 'done', found: { comment: 0, like: 1 } });
+  });
+
+  it('stops at the cap and skips repeats and posts no longer liked, without the user’s handle', async () => {
+    const { tabs } = fakeTabs(likesGrid([
       ['/p/AAA/', 'target.user', true],
       ['/p/AAA/', 'target.user', true],
       ['/p/BBB/', 'target.user', false],
       ['/p/DDD/', 'target.user', true],
     ]));
     const result = await scanner(tabs).scan({ ...options, areas: ['like'], ownUsername: null, method: 'activity', maxLikes: 3 });
-    expect(visited).toEqual([LIKES, '/p/AAA/', LIKES, LIKES, '/p/BBB/']);
     expect(result).toMatchObject({ phase: 'done', visited: 3, found: { comment: 0, like: 1 } });
   });
 

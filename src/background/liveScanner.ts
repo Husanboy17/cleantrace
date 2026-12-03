@@ -19,6 +19,8 @@ export interface ScanOptions {
   maxItems?: number;
   /** Activity method: how many of the user's most recent likes to open one by one. */
   maxLikes?: number;
+  /** Activity likes walk: 'fast' uses short read-only pauses, 'safe' the preset's delay. */
+  pace?: 'fast' | 'safe';
   method?: 'activity' | 'profile';
 }
 
@@ -192,32 +194,48 @@ export class LiveScanner {
 
   private async walkLikes(options: ScanOptions, tabId: number, signal: AbortSignal, progress: ScanProgress, emit: Emit, nextSeq: () => number, maxLikes: number, delayFirst: boolean): Promise<void> {
     const tabs = this.deps.tabs;
+    const fast = options.pace !== 'safe';
     const targets = new Set(options.targets.map((t) => t.toLowerCase()));
     const seen = new Set<string>();
+    let onGrid = false;
     let misses = 0;
     for (let index = 0; index < maxLikes && !signal.aborted; index++) {
-      if ((index > 0 || delayFirst) && !(await this.sleep(this.delayMs(), signal))) return;
-      await tabs.navigate(tabId, LIKES_ACTIVITY_URL);
-      if (!(await this.settle(signal))) return;
+      if ((index > 0 || delayFirst) && !(await this.sleep(fast ? this.quickMs() : this.delayMs(), signal))) return;
+      if (!onGrid) {
+        await tabs.navigate(tabId, LIKES_ACTIVITY_URL);
+        if (!(await this.settle(signal))) return;
+      }
       const tile = await tabs.scan(tabId, { kind: 'likeTile', index });
       if (this.stopFor(tile, emit)) {
         await this.record(options.jobId, tile, `like#${index}`);
         return;
       }
-      if (tile.status === 'likeTile' && !tile.opened) {
-        await this.record(options.jobId, tile, `like#${index}`);
-        if (tile.tiles <= index) {
-          emit({ total: progress.visited });
-          return;
-        }
-        continue;
-      }
-      if (index < 3) await this.record(options.jobId, tile, `like#${index}`);
 
-      const postPath = await this.waitForPostPath(tabId, signal);
+      let postPath: string | null = null;
+      let owner: string | null = null;
+      let liked: boolean | null = null;
+      if (tile.status === 'likeTile') {
+        if (!tile.opened) {
+          await this.record(options.jobId, tile, `like#${index}`);
+          onGrid = tile.returned;
+          if (tile.tiles <= index) {
+            emit({ total: progress.visited });
+            return;
+          }
+          continue;
+        }
+        ({ postPath, owner, liked } = tile);
+        onGrid = tile.returned;
+        if (index < 3 || !owner || !tile.returned) await this.record(options.jobId, tile, `like#${index}`);
+      } else {
+        // The reply is lost when the tile triggers a full page load; read the URL the tab ended on.
+        await this.record(options.jobId, tile, `like#${index}`);
+        onGrid = false;
+        postPath = await this.waitForPostPath(tabId, signal);
+      }
+
       if (!postPath) {
         misses++;
-        await this.record(options.jobId, { status: 'failed', reason: 'like tile did not open a post' }, `like#${index}`);
         emit({ visited: progress.visited + 1 });
         if (misses >= 3 && seen.size === 0) return;
         continue;
@@ -229,16 +247,19 @@ export class LiveScanner {
       seen.add(postPath);
 
       const url = `${ORIGIN}${postPath}`;
-      await tabs.navigate(tabId, url);
-      if (!(await this.settle(signal))) return;
-      const post = await tabs.scan(tabId, { kind: 'post', ownUsername: null, wantLike: true, wantComments: false });
-      const owner = post.status === 'post' ? post.owner : null;
-      if (index < 3 || post.status !== 'post' || !owner) await this.record(options.jobId, post, `like#${index}`);
-      if (this.stopFor(post, emit)) return;
+      if (!owner) {
+        onGrid = false;
+        await tabs.navigate(tabId, url);
+        if (!(await this.settle(signal))) return;
+        const post = await tabs.scan(tabId, { kind: 'post', ownUsername: null, wantLike: true, wantComments: false });
+        if (post.status !== 'post' || !post.owner) await this.record(options.jobId, post, `like#${index}`);
+        if (this.stopFor(post, emit)) return;
+        if (post.status === 'post') ({ owner, liked } = post);
+      }
 
       let found = 0;
-      if (post.status === 'post' && owner && targets.has(owner.toLowerCase()) && post.liked !== false) {
-        const target = options.targets.find((t) => t.toLowerCase() === owner.toLowerCase()) ?? owner;
+      if (owner && targets.has(owner.toLowerCase()) && liked !== false) {
+        const target = options.targets.find((t) => t.toLowerCase() === owner!.toLowerCase()) ?? owner;
         await this.deps.store.insertTraceItems(options.jobId, [this.item(options, target, 'like', url, postPath, 0, '', nextSeq())]);
         found = 1;
       }
@@ -315,7 +336,7 @@ export class LiveScanner {
       ...(response.status === 'profile' ? { posts: response.posts.length } : {}),
       ...(response.status === 'post' ? { liked: response.liked, comments: response.comments.length } : {}),
       ...(response.status === 'activityComments' ? { comments: response.comments.length } : {}),
-      ...(response.status === 'likeTile' ? { opened: response.opened, tiles: response.tiles } : {}),
+      ...(response.status === 'likeTile' ? { opened: response.opened, tiles: response.tiles, returned: response.returned } : {}),
       target,
       diagnostics,
     };
@@ -331,6 +352,11 @@ export class LiveScanner {
 
   private settle(signal: AbortSignal): Promise<boolean> {
     return this.sleep(1500 + Math.round(this.random() * 1500), signal);
+  }
+
+  /** Pause between read-only like checks in the fast pace: short, still jittered. */
+  private quickMs(): number {
+    return 1500 + Math.round(this.random() * 1500);
   }
 
   private delayMs(): number {

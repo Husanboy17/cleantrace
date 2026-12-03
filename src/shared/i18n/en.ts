@@ -168,12 +168,16 @@ export const en = {
   'diag.empty': "No diagnostics recorded.",
   'diag.privacy': "The report contains post links, the target username and element counts. It does not contain comment text, your username or any password.",
   'setup.methodActivity': "Through “Your activity” (fast)",
-  'setup.methodActivityHint': "Comments come from your own “Your activity” list (fast). Likes: your most recent likes in “Your activity” are opened one by one and kept only if the post belongs to the target. Only reads until you choose.",
+  'setup.methodActivityHint': "Comments come from your own “Your activity” list (fast). Likes: your most recent likes in “Your activity” are opened one by one and kept only if the post belongs to the target. Only reads until you choose; deleting always stays slow.",
   'setup.methodProfile': "Through the target’s posts (slow)",
   'setup.maxItems': "How many entries to read per list",
   'scan.activity': "Reading “Your activity”: {visited} of {total} lists",
   'setup.maxLikes': "How many of your most recent likes to check",
-  'setup.maxLikesHint': "Each like opens one page with a pause, so 50 likes take about 10–25 minutes. The target’s post count does not matter.",
+  'setup.maxLikesHint': "Each like is opened on the likes page and closed again; the target’s post count does not matter.",
+  'setup.paceFast': "Fast",
+  'setup.paceFastHint': "About 5–7 seconds per like (50 likes ≈ 4–6 minutes). Only reads, but many quick page views can draw Instagram’s attention.",
+  'setup.paceSafe': "Safe",
+  'setup.paceSafeHint': "Uses your safety preset’s pause (50 likes ≈ 10–20 minutes). Better for a fresh or once-restricted account.",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -124,7 +124,7 @@ describe('SelectorRegistry', () => {
     const registry = new SelectorRegistry({
       storage: createMemoryStorage(),
       endpoint: ENDPOINT,
-      fetchFn: vi.fn(async () => jsonResponse(withVersion(2))),
+      fetchFn: vi.fn(async () => jsonResponse(withVersion(10))),
       now: () => now,
     });
     expect(registry.isRefreshDue()).toBe(true);

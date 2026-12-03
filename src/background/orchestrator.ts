@@ -32,7 +32,12 @@ export interface TabDriver {
   navigate(tabId: number, url: string): Promise<void>;
   execute(tabId: number, request: StepRequest): Promise<StepOutcome>;
   abort(tabId: number): Promise<void>;
+  /** What the driver itself is doing in the tab, so user-initiated navigation can be told apart. */
+  activity(tabId: number): TabActivity;
 }
+
+export type TabActivity = 'idle' | 'navigating' | 'executing';
+export type StopNotice = 'tab_closed' | 'navigated_away';
 
 export type AbortableSleep = (ms: number, signal: AbortSignal) => Promise<boolean>;
 
@@ -58,6 +63,7 @@ export interface OrchestratorDeps {
   alarms: AlarmScheduler;
   sleep?: AbortableSleep;
   now?: () => number;
+  onNotice?: (notice: StopNotice, jobId: string | null) => void;
 }
 
 const STRATEGY_BY_CATEGORY: Readonly<Record<TraceCategory, StrategyId | null>> = {
@@ -99,7 +105,18 @@ export function toStepRequest(item: TraceItem): StepRequest | null {
   };
 }
 
-type StopKind = 'pause' | 'emergency';
+type StopKind = 'pause' | 'emergency' | StopNotice;
+const INTERRUPTING_STOPS: ReadonlySet<StopKind> = new Set(['emergency', 'tab_closed', 'navigated_away']);
+
+export function isInstagramUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && parsed.hostname === 'www.instagram.com';
+  } catch {
+    return false;
+  }
+}
 
 export class Orchestrator {
   private jobId: string | null = null;
@@ -242,8 +259,9 @@ export class Orchestrator {
     this.tabId ??= await tabs.ensureTab();
     const tabId = this.tabId;
     for (let attempt = 0; attempt < MAX_NAVIGATIONS_PER_STEP; attempt++) {
-      if (this.stopRequested === 'emergency') return { status: 'aborted' };
+      if (this.stopRequested && INTERRUPTING_STOPS.has(this.stopRequested)) return { status: 'aborted' };
       const outcome = await tabs.execute(tabId, request);
+      if (this.stopRequested && INTERRUPTING_STOPS.has(this.stopRequested)) return { status: 'aborted' };
       if (outcome.status !== 'needs_navigation') return outcome;
       if ((await tabs.currentUrl(tabId)) === outcome.url && attempt > 0) break;
       await tabs.navigate(tabId, outcome.url);
@@ -310,8 +328,48 @@ export class Orchestrator {
     if (jobId) {
       await store.requeueProcessing(jobId);
       await store.setJobState(jobId, 'paused');
-      await this.note(jobId, kind === 'emergency' ? 'emergency_stop' : 'paused');
+      await this.note(jobId, kind === 'emergency' ? 'emergency_stop' : kind);
     }
+    if (kind === 'tab_closed' || kind === 'navigated_away') this.deps.onNotice?.(kind, jobId);
+  }
+
+  get dedicatedTabId(): number | null {
+    return this.tabId;
+  }
+
+  private get jobActive(): boolean {
+    return this.running !== null || ['RUNNING', 'COOLDOWN', 'RATE_LIMITED'].includes(this.deps.machine.state);
+  }
+
+  /** The dedicated tab was closed: forget it and pause an active job instead of failing items. */
+  async handleTabClosed(tabId: number): Promise<boolean> {
+    if (tabId !== this.tabId) return false;
+    this.tabId = null;
+    if (!this.jobActive) return true;
+    await this.interrupt('tab_closed');
+    return true;
+  }
+
+  /**
+   * Pauses when the dedicated tab leaves Instagram, or when a full page load happens that neither the
+   * driver's navigation nor a running step caused (the user took over the tab).
+   */
+  async handleTabNavigation(tabId: number, url: string | undefined, fullLoad: boolean): Promise<boolean> {
+    if (tabId !== this.tabId || !this.jobActive) return false;
+    const activity = this.deps.tabs.activity(tabId);
+    const leftInstagram = url !== undefined && !isInstagramUrl(url);
+    const unexpectedLoad = fullLoad && activity === 'idle';
+    if (!leftInstagram && !unexpectedLoad) return false;
+    await this.interrupt('navigated_away');
+    return true;
+  }
+
+  private async interrupt(kind: StopNotice): Promise<void> {
+    this.stopRequested = kind;
+    this.controller.abort();
+    if (this.tabId !== null) await this.deps.tabs.abort(this.tabId).catch(() => undefined);
+    if (this.running) await this.running.catch(() => undefined);
+    else await this.settleStopped(kind);
   }
 
   private note(jobId: string, message: string, itemId: string | null = null): Promise<number> {

@@ -131,6 +131,9 @@ export const en = {
   'pill.resume': 'Resume',
   'pill.stop': 'Stop',
 
+  'notice.tab_closed': 'Instagram tab was closed, so cleaning was paused. Press Resume to continue in a new tab.',
+  'notice.navigated_away': 'You navigated the Instagram tab elsewhere, so cleaning was paused to avoid clicking the wrong thing. Press Resume when ready.',
+
   'error.generic': 'Something went wrong: {error}',
   'duration.minutes': '{minutes} min',
   'duration.hours': '{hours} h {minutes} min',

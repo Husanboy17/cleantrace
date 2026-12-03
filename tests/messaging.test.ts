@@ -110,6 +110,16 @@ describe('request router', () => {
     expect(response).toMatchObject({ ok: false, error: { code: 'HANDLER_FAILED', message: 'handler exploded' } });
   });
 
+  it('restricts privileged requests to extension pages', async () => {
+    const options = { extensionId: EXTENSION_ID, extensionPagesOnly: new Set(['getStatus'] as const) };
+    const fromContent = { id: EXTENSION_ID, tab: { id: 3 } as chrome.tabs.Tab, url: 'https://www.instagram.com/' };
+    const denied = await handleRequest(createRequest('getStatus', {}, 'e'), fromContent, handlers, options);
+    expect(denied).toMatchObject({ ok: false, error: { code: 'UNAUTHORIZED_SENDER' } });
+    const fromPanel = { id: EXTENSION_ID, url: `chrome-extension://${EXTENSION_ID}/src/sidepanel/index.html` };
+    expect(await handleRequest(createRequest('getStatus', {}, 'f'), fromPanel, handlers, options)).toMatchObject({ ok: true });
+    expect(await handleRequest(createRequest('ping', {}, 'g'), fromContent, handlers, options)).toMatchObject({ ok: true });
+  });
+
   it('refuses to send handler output that breaks the response schema', async () => {
     const broken = { ping: () => ({ pong: false }) } as unknown as RequestHandlers;
     const response = await handleRequest(createRequest('ping', {}, 'd'), sender, broken, { extensionId: EXTENSION_ID });

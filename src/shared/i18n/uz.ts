@@ -133,6 +133,9 @@ export const uz: Record<MessageKey, string> = {
   'pill.resume': 'Davom',
   'pill.stop': 'To‘xtatish',
 
+  'notice.tab_closed': 'Instagram oynasi yopildi, shuning uchun tozalash pauzaga qo‘yildi. Yangi oynada davom ettirish uchun «Davom ettirish»ni bosing.',
+  'notice.navigated_away': 'Instagram oynasida boshqa sahifaga o‘tdingiz, noto‘g‘ri joyni bosmaslik uchun tozalash pauzaga qo‘yildi. Tayyor bo‘lsangiz, «Davom ettirish»ni bosing.',
+
   'error.generic': 'Nimadir xato ketdi: {error}',
   'duration.minutes': '{minutes} daqiqa',
   'duration.hours': '{hours} soat {minutes} daqiqa',

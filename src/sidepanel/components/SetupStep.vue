@@ -57,6 +57,9 @@ async function buildFromArchive(): Promise<void> {
     const store = await getStore();
     await store.createJob(jobId, summary.targetUsernames);
     await store.insertTraceItems(jobId, items, summary);
+    // Drop the File handles once everything is committed to IndexedDB.
+    files.value = [];
+    if (fileInput.value) fileInput.value.value = '';
     emit('ready', jobId);
   } catch (e) {
     error.value = t('setup.parseFailed', { error: e instanceof Error ? e.message : String(e) });

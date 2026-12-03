@@ -5,7 +5,7 @@ import { chromeAlarmScheduler } from '@/shared/utils/alarms';
 import { BACKOFF_ALARM_NAME, RateLimiter } from '@/core/safety/rateLimiter';
 import { EngineStateMachine } from '@/core/engine/stateMachine';
 import { TraceStore } from '@/storage/db';
-import { Orchestrator, RESUME_ALARM_NAME } from './orchestrator';
+import { Orchestrator, RESUME_ALARM_NAME, isInstagramUrl } from './orchestrator';
 import { createChromeTabDriver } from './tabDriver';
 
 const version = chrome.runtime.getManifest().version;
@@ -40,7 +40,14 @@ const ready = (async () => {
   engine.subscribe(() => void broadcastEvent('telemetry', telemetry(), [...connectedTabs.keys()]));
   storePromise = TraceStore.open();
   const store = await storePromise;
-  return new Orchestrator({ store, limiter: rateLimiter, machine: engine, tabs: createChromeTabDriver(), alarms: chromeAlarmScheduler });
+  return new Orchestrator({
+    store,
+    limiter: rateLimiter,
+    machine: engine,
+    tabs: createChromeTabDriver(),
+    alarms: chromeAlarmScheduler,
+    onNotice: (kind, jobId) => void broadcastEvent('notice', { kind, jobId }),
+  });
 })();
 
 function runInBackground(task: Promise<void>): void {
@@ -73,6 +80,12 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (connectedTabs.delete(tabId)) void broadcastEvent('tabDisconnected', { tabId });
+  void ready.then((orchestrator) => orchestrator.handleTabClosed(tabId));
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.url === undefined && changeInfo.status !== 'loading') return;
+  void ready.then((orchestrator) => orchestrator.handleTabNavigation(tabId, changeInfo.url ?? tab.url, changeInfo.status === 'loading'));
 });
 
 chrome.runtime.onMessage.addListener(
@@ -125,13 +138,16 @@ chrome.runtime.onMessage.addListener(
       },
       contentReady: ({ url }, sender) => {
         const tabId = sender.tab?.id;
-        if (tabId !== undefined) {
+        if (tabId !== undefined && isInstagramUrl(sender.url)) {
           connectedTabs.set(tabId, url);
           void broadcastEvent('tabConnected', { tabId, url });
         }
         return { acknowledged: true };
       },
     },
-    { extensionId: chrome.runtime.id },
+    {
+      extensionId: chrome.runtime.id,
+      extensionPagesOnly: new Set(['updateSettings', 'refreshSelectors', 'wipeAllData', 'getSettings']),
+    },
   ),
 );

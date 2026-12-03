@@ -37,8 +37,10 @@ function fakeTabs(respond: Responder) {
   const calls: StepRequest[] = [];
   const navigations: string[] = [];
   let url = 'https://www.instagram.com/';
+  let activity: 'idle' | 'navigating' | 'executing' = 'idle';
   const tabs: TabDriver & { aborted: number } = {
     aborted: 0,
+    activity: () => activity,
     ensureTab: vi.fn(async () => 7),
     currentUrl: async () => url,
     navigate: vi.fn(async (_tab: number, next: string) => {
@@ -47,7 +49,12 @@ function fakeTabs(respond: Responder) {
     }),
     execute: vi.fn(async (_tab: number, request: StepRequest) => {
       calls.push(request);
-      return respond(request, calls.length);
+      activity = 'executing';
+      try {
+        return await respond(request, calls.length);
+      } finally {
+        activity = 'idle';
+      }
     }),
     abort: vi.fn(async () => {
       tabs.aborted++;
@@ -71,6 +78,7 @@ let now: number;
 let sleeps: number[];
 
 async function setup(items: TraceItem[], respond: Responder, options: { hourlyLimit?: number } = {}) {
+  const notices: string[] = [];
   const storage = createMemoryStorage();
   const alarms = fakeAlarms();
   const clock = () => now;
@@ -88,6 +96,7 @@ async function setup(items: TraceItem[], respond: Responder, options: { hourlyLi
     tabs: fake.tabs,
     alarms,
     now: clock,
+    onNotice: (kind) => notices.push(kind),
     sleep: async (ms, signal) => {
       if (signal.aborted) return false;
       sleeps.push(ms);
@@ -95,7 +104,7 @@ async function setup(items: TraceItem[], respond: Responder, options: { hourlyLi
       return true;
     },
   });
-  return { orchestrator, limiter, machine, alarms, ...fake };
+  return { orchestrator, limiter, machine, alarms, notices, ...fake };
 }
 
 beforeEach(async () => {
@@ -260,5 +269,56 @@ describe('Orchestrator', () => {
     await expect(orchestrator.start('job-1')).rejects.toThrow('tab crashed');
     expect(machine.state).toBe('ERROR');
     expect((await store.getJob('job-1'))?.state).toBe('error');
+  });
+
+  it('pauses and notifies when the dedicated tab is closed mid-step', async () => {
+    let release: (o: StepOutcome) => void = () => undefined;
+    const { orchestrator, machine, calls, notices } = await setup([item('a', 0), item('b', 1)], () => new Promise<StepOutcome>((resolve) => (release = resolve)));
+    const run = orchestrator.start('job-1');
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(orchestrator.dedicatedTabId).toBe(7);
+
+    expect(await orchestrator.handleTabClosed(99)).toBe(false);
+    const closing = orchestrator.handleTabClosed(7);
+    release({ status: 'aborted' });
+    expect(await closing).toBe(true);
+    await run;
+
+    expect(machine.state).toBe('PAUSED');
+    expect(notices).toEqual(['tab_closed']);
+    expect(orchestrator.dedicatedTabId).toBeNull();
+    expect(await store.countByStatus('job-1')).toMatchObject({ pending: 2, processing: 0 });
+  });
+
+  it('pauses when the user takes the tab away from Instagram, but not during its own steps', async () => {
+    let release: (o: StepOutcome) => void = () => undefined;
+    const { orchestrator, machine, calls, notices } = await setup([item('a', 0), item('b', 1)], () => new Promise<StepOutcome>((resolve) => (release = resolve)));
+    const run = orchestrator.start('job-1');
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    expect(await orchestrator.handleTabNavigation(7, 'https://www.instagram.com/p/x/', true)).toBe(false);
+    expect(machine.state).not.toBe('PAUSED');
+
+    const leaving = orchestrator.handleTabNavigation(7, 'https://example.com/', false);
+    release({ status: 'aborted' });
+    expect(await leaving).toBe(true);
+    await run;
+    expect(machine.state).toBe('PAUSED');
+    expect(notices).toEqual(['navigated_away']);
+  });
+
+  it('pauses on a full page load the engine did not cause', async () => {
+    let release: (o: StepOutcome) => void = () => undefined;
+    const { orchestrator, machine, calls, notices, tabs } = await setup([item('a', 0), item('b', 1)], () => new Promise<StepOutcome>((resolve) => (release = resolve)));
+    const run = orchestrator.start('job-1');
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    tabs.activity = () => 'idle';
+    const reloading = orchestrator.handleTabNavigation(7, 'https://www.instagram.com/', true);
+    release({ status: 'aborted' });
+    expect(await reloading).toBe(true);
+    await run;
+    expect(machine.state).toBe('PAUSED');
+    expect(notices).toEqual(['navigated_away']);
   });
 });

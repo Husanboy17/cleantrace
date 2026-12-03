@@ -10,6 +10,7 @@ export const KEYWORD_KEYS = [
   'confirm',
   'tryAgainLater',
   'actionBlocked',
+  'unavailable',
 ] as const;
 
 export const QUERY_KEYS = [
@@ -24,6 +25,9 @@ export const QUERY_KEYS = [
   'messageRow',
   'profileLink',
   'toast',
+  'threadLink',
+  'timestamp',
+  'mainContent',
 ] as const;
 
 export type KeywordKey = (typeof KEYWORD_KEYS)[number];

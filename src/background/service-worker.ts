@@ -4,6 +4,9 @@ import { chromeLocalStorage } from '@/shared/utils/storage';
 import { chromeAlarmScheduler } from '@/shared/utils/alarms';
 import { BACKOFF_ALARM_NAME, RateLimiter } from '@/core/safety/rateLimiter';
 import { EngineStateMachine } from '@/core/engine/stateMachine';
+import { TraceStore } from '@/storage/db';
+import { Orchestrator, RESUME_ALARM_NAME } from './orchestrator';
+import { createChromeTabDriver } from './tabDriver';
 
 const version = chrome.runtime.getManifest().version;
 const connectedTabs = new Map<number, string>();
@@ -20,7 +23,13 @@ const ready = (async () => {
   await Promise.all([selectors.loadCached(), rateLimiter.load()]);
   await engine.restore();
   engine.subscribe(() => void broadcastEvent('telemetry', telemetry(), [...connectedTabs.keys()]));
+  const store = await TraceStore.open();
+  return new Orchestrator({ store, limiter: rateLimiter, machine: engine, tabs: createChromeTabDriver(), alarms: chromeAlarmScheduler });
 })();
+
+function runInBackground(task: Promise<void>): void {
+  task.catch((error: unknown) => console.error('[CleanTrace] job run failed', error));
+}
 
 async function enableActionSidePanel(): Promise<void> {
   await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -38,11 +47,11 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name !== BACKOFF_ALARM_NAME) return;
+  if (alarm.name !== BACKOFF_ALARM_NAME && alarm.name !== RESUME_ALARM_NAME) return;
   void (async () => {
-    await ready;
-    const ended = await rateLimiter.handleCooldownAlarm();
-    if (ended && engine.state === 'RATE_LIMITED') await engine.transition('RUNNING');
+    const orchestrator = await ready;
+    if (alarm.name === BACKOFF_ALARM_NAME && !(await rateLimiter.handleCooldownAlarm())) return;
+    runInBackground(orchestrator.resume());
   })();
 });
 
@@ -58,6 +67,20 @@ chrome.runtime.onMessage.addListener(
       getTelemetry: async () => {
         await ready;
         return telemetry();
+      },
+      getSelectorConfig: () => selectors.current,
+      startJob: async ({ jobId }) => {
+        const orchestrator = await ready;
+        runInBackground(orchestrator.start(jobId));
+        return { state: engine.state };
+      },
+      pauseJob: async () => {
+        await (await ready).pause();
+        return { state: engine.state };
+      },
+      emergencyStop: async () => {
+        await (await ready).emergencyStop();
+        return { state: engine.state };
       },
       contentReady: ({ url }, sender) => {
         const tabId = sender.tab?.id;

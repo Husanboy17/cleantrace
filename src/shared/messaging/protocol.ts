@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SelectorConfigSchema } from '../selectors/schema';
 
 // MV3 CSP forbids eval; jitless stops zod from probing `new Function`, which would log a CSP violation.
 z.config({ jitless: true });
@@ -42,6 +43,37 @@ export const TelemetrySchema = z
   })
   .strict();
 
+export const STRATEGY_IDS = ['comments', 'dm', 'likes', 'repost'] as const;
+export const StrategyIdSchema = z.enum(STRATEGY_IDS);
+
+export const StepTargetSchema = z
+  .object({
+    itemId: z.string().min(1).max(128),
+    category: z.enum(['comment', 'like', 'dm_share', 'saved', 'repost']),
+    targetUsername: z.string().regex(/^[a-z0-9._]{1,30}$/),
+    sourceUrl: InstagramUrlSchema.nullable(),
+    threadTitle: z.string().max(200).nullable(),
+    timestamp: z.number().int().nullable(),
+    previewText: z.string().max(500),
+  })
+  .strict();
+
+export const StepOutcomeSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('cleaned'), count: Count.optional() }).strict(),
+  z.object({ status: z.literal('already_gone') }).strict(),
+  z.object({ status: z.literal('not_found'), reason: z.string().max(300) }).strict(),
+  z.object({ status: z.literal('failed'), reason: z.string().max(300) }).strict(),
+  z.object({ status: z.literal('rate_limited'), signal: z.enum(['http_429', 'try_again_later', 'action_blocked']) }).strict(),
+  z.object({ status: z.literal('needs_navigation'), url: InstagramUrlSchema }).strict(),
+  z.object({ status: z.literal('aborted') }).strict(),
+]);
+
+export type StrategyId = z.infer<typeof StrategyIdSchema>;
+export type StepTarget = z.infer<typeof StepTargetSchema>;
+export type StepOutcome = z.infer<typeof StepOutcomeSchema>;
+
+const JobControlResponse = z.object({ state: EngineStateSchema }).strict();
+
 export const requestDefinitions = {
   ping: {
     request: z.object({}).strict(),
@@ -59,6 +91,30 @@ export const requestDefinitions = {
   getTelemetry: {
     request: z.object({}).strict(),
     response: TelemetrySchema,
+  },
+  executeStep: {
+    request: z.object({ strategy: StrategyIdSchema, mode: z.enum(['archive', 'live']), target: StepTargetSchema }).strict(),
+    response: StepOutcomeSchema,
+  },
+  getSelectorConfig: {
+    request: z.object({}).strict(),
+    response: SelectorConfigSchema,
+  },
+  abortStep: {
+    request: z.object({}).strict(),
+    response: z.object({ aborted: z.literal(true) }).strict(),
+  },
+  startJob: {
+    request: z.object({ jobId: z.string().min(1).max(128) }).strict(),
+    response: JobControlResponse,
+  },
+  pauseJob: {
+    request: z.object({}).strict(),
+    response: JobControlResponse,
+  },
+  emergencyStop: {
+    request: z.object({}).strict(),
+    response: JobControlResponse,
   },
   contentReady: {
     request: z.object({ url: InstagramUrlSchema }).strict(),

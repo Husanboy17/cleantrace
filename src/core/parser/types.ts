@@ -1,4 +1,4 @@
-export const TRACE_CATEGORIES = ['comment', 'like', 'dm_share', 'saved'] as const;
+export const TRACE_CATEGORIES = ['comment', 'like', 'dm_share', 'saved', 'repost'] as const;
 export type TraceCategory = (typeof TRACE_CATEGORIES)[number];
 
 export const TRACE_STATUSES = ['pending', 'processing', 'cleaned', 'skipped', 'failed'] as const;
@@ -45,5 +45,5 @@ export interface TraceAuditSummary {
 }
 
 export function emptyCounts(): CategoryCounts {
-  return { comment: 0, like: 0, dm_share: 0, saved: 0 };
+  return { comment: 0, like: 0, dm_share: 0, saved: 0, repost: 0 };
 }

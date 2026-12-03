@@ -1,40 +1,207 @@
 {
-  "version": 1,
+  "version": 2,
   "updatedAt": "2026-12-03",
   "keywords": {
-    "select": { "en": ["Select"], "ru": ["Выбрать"], "uz": ["Tanlash"] },
-    "delete": { "en": ["Delete"], "ru": ["Удалить"], "uz": ["O‘chirish", "O'chirish"] },
-    "unlike": { "en": ["Unlike"], "ru": ["Не нравится", "Убрать отметку «Нравится»"], "uz": ["Yoqtirishni bekor qilish"] },
-    "more": { "en": ["More", "More options", "See more"], "ru": ["Ещё", "Другие действия"], "uz": ["Yana", "Boshqa amallar"] },
-    "unsend": { "en": ["Unsend"], "ru": ["Отменить отправку"], "uz": ["Yuborishni bekor qilish"] },
-    "repost": { "en": ["Remove repost", "Repost"], "ru": ["Удалить репост", "Репост"], "uz": ["Repostni olib tashlash", "Repost"] },
+    "select": {
+      "en": [
+        "Select"
+      ],
+      "ru": [
+        "Выбрать"
+      ],
+      "uz": [
+        "Tanlash"
+      ]
+    },
+    "delete": {
+      "en": [
+        "Delete"
+      ],
+      "ru": [
+        "Удалить"
+      ],
+      "uz": [
+        "O‘chirish",
+        "O'chirish"
+      ]
+    },
+    "unlike": {
+      "en": [
+        "Unlike"
+      ],
+      "ru": [
+        "Не нравится",
+        "Убрать отметку «Нравится»"
+      ],
+      "uz": [
+        "Yoqtirishni bekor qilish"
+      ]
+    },
+    "more": {
+      "en": [
+        "More",
+        "More options",
+        "See more"
+      ],
+      "ru": [
+        "Ещё",
+        "Другие действия"
+      ],
+      "uz": [
+        "Yana",
+        "Boshqa amallar"
+      ]
+    },
+    "unsend": {
+      "en": [
+        "Unsend"
+      ],
+      "ru": [
+        "Отменить отправку"
+      ],
+      "uz": [
+        "Yuborishni bekor qilish"
+      ]
+    },
+    "repost": {
+      "en": [
+        "Remove repost",
+        "Repost"
+      ],
+      "ru": [
+        "Удалить репост",
+        "Репост"
+      ],
+      "uz": [
+        "Repostni olib tashlash",
+        "Repost"
+      ]
+    },
     "confirm": {
-      "en": ["Delete", "Unsend", "Remove", "Confirm", "OK"],
-      "ru": ["Удалить", "Отменить отправку", "Подтвердить", "ОК"],
-      "uz": ["O‘chirish", "O'chirish", "Yuborishni bekor qilish", "Tasdiqlash", "OK"]
+      "en": [
+        "Delete",
+        "Unsend",
+        "Remove",
+        "Confirm",
+        "OK"
+      ],
+      "ru": [
+        "Удалить",
+        "Отменить отправку",
+        "Подтвердить",
+        "ОК"
+      ],
+      "uz": [
+        "O‘chirish",
+        "O'chirish",
+        "Yuborishni bekor qilish",
+        "Tasdiqlash",
+        "OK"
+      ]
     },
     "tryAgainLater": {
-      "en": ["Try Again Later", "Please wait a few minutes before you try again"],
-      "ru": ["Повторите попытку позже", "Подождите несколько минут"],
-      "uz": ["Keyinroq qayta urinib ko‘ring", "Keyinroq qayta urinib ko'ring"]
+      "en": [
+        "Try Again Later",
+        "Please wait a few minutes before you try again"
+      ],
+      "ru": [
+        "Повторите попытку позже",
+        "Подождите несколько минут"
+      ],
+      "uz": [
+        "Keyinroq qayta urinib ko‘ring",
+        "Keyinroq qayta urinib ko'ring"
+      ]
     },
     "actionBlocked": {
-      "en": ["Action Blocked", "We restrict certain activity"],
-      "ru": ["Действие заблокировано", "Мы ограничиваем некоторые действия"],
-      "uz": ["Amal bloklandi"]
+      "en": [
+        "Action Blocked",
+        "We restrict certain activity"
+      ],
+      "ru": [
+        "Действие заблокировано",
+        "Мы ограничиваем некоторые действия"
+      ],
+      "uz": [
+        "Amal bloklandi"
+      ]
+    },
+    "unavailable": {
+      "en": [
+        "Message unavailable",
+        "This content is no longer available",
+        "Sorry, this page isn't available",
+        "Post unavailable"
+      ],
+      "ru": [
+        "Сообщение недоступно",
+        "Этот контент больше недоступен",
+        "К сожалению, эта страница недоступна"
+      ],
+      "uz": [
+        "Xabar mavjud emas",
+        "Bu kontent endi mavjud emas",
+        "Kechirasiz, bu sahifa mavjud emas"
+      ]
     }
   },
   "queries": {
-    "dialog": ["[role=\"dialog\"]", "[role=\"alertdialog\"]"],
-    "interactive": ["button", "[role=\"button\"]", "[role=\"menuitem\"]"],
-    "menuItem": ["[role=\"menuitem\"]", "[role=\"menu\"] button", "[role=\"dialog\"] button"],
-    "checkbox": ["[role=\"checkbox\"]", "input[type=\"checkbox\"]"],
-    "moreOptions": ["svg[aria-label=\"More\"]", "svg[aria-label=\"More options\"]", "[aria-label=\"More\"]"],
-    "likeActive": ["svg[aria-label=\"Unlike\"]", "svg[aria-label=\"Не нравится\"]"],
-    "likeInactive": ["svg[aria-label=\"Like\"]", "svg[aria-label=\"Нравится\"]"],
-    "messageList": ["[role=\"grid\"]", "[role=\"list\"]"],
-    "messageRow": ["[role=\"row\"]", "[role=\"listitem\"]"],
-    "profileLink": ["a[href^=\"/\"][role=\"link\"]", "a[href^=\"/\"]"],
-    "toast": ["[role=\"alert\"]", "[role=\"status\"]"]
+    "dialog": [
+      "[role=\"dialog\"]",
+      "[role=\"alertdialog\"]"
+    ],
+    "interactive": [
+      "button",
+      "[role=\"button\"]",
+      "[role=\"menuitem\"]"
+    ],
+    "menuItem": [
+      "[role=\"menuitem\"]",
+      "[role=\"menu\"] button",
+      "[role=\"dialog\"] button"
+    ],
+    "checkbox": [
+      "[role=\"checkbox\"]",
+      "input[type=\"checkbox\"]"
+    ],
+    "moreOptions": [
+      "svg[aria-label=\"More\"]",
+      "svg[aria-label=\"More options\"]",
+      "[aria-label=\"More\"]"
+    ],
+    "likeActive": [
+      "svg[aria-label=\"Unlike\"]",
+      "svg[aria-label=\"Не нравится\"]"
+    ],
+    "likeInactive": [
+      "svg[aria-label=\"Like\"]",
+      "svg[aria-label=\"Нравится\"]"
+    ],
+    "messageList": [
+      "[role=\"grid\"]",
+      "[role=\"list\"]"
+    ],
+    "messageRow": [
+      "[role=\"row\"]",
+      "[role=\"listitem\"]"
+    ],
+    "profileLink": [
+      "a[href^=\"/\"][role=\"link\"]",
+      "a[href^=\"/\"]"
+    ],
+    "toast": [
+      "[role=\"alert\"]",
+      "[role=\"status\"]"
+    ],
+    "threadLink": [
+      "a[href^=\"/direct/t/\"]"
+    ],
+    "timestamp": [
+      "time[datetime]"
+    ],
+    "mainContent": [
+      "main",
+      "[role=\"main\"]"
+    ]
   }
 }

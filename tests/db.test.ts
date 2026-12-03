@@ -54,7 +54,7 @@ describe('TraceStore', () => {
     const job = await store.getJob('job-1');
     expect(job?.state).toBe('ready');
     expect(job?.stats.total).toBe(3);
-    expect(job?.stats.byCategory).toEqual({ comment: 2, like: 1, dm_share: 0, saved: 0 });
+    expect(job?.stats.byCategory).toEqual({ comment: 2, like: 1, dm_share: 0, saved: 0, repost: 0 });
 
     expect(await store.insertTraceItems('job-1', [item('a', 0), item('d', 3)])).toBe(1);
     expect((await store.getItemsByJob('job-1')).length).toBe(4);

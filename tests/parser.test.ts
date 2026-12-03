@@ -74,9 +74,9 @@ describe('parseMetaArchive (zip)', () => {
 
     expect(summary.targetUsernames).toEqual(['target.user', 'second_target']);
     expect(summary.ownerName).toBe(fixtures.owner);
-    expect(summary.totals).toEqual({ comment: 3, like: 1, saved: 1, dm_share: 4 });
-    expect(summary.byTarget['target.user']).toEqual({ comment: 3, like: 1, saved: 1, dm_share: 3 });
-    expect(summary.byTarget['second_target']).toEqual({ comment: 0, like: 0, saved: 0, dm_share: 1 });
+    expect(summary.totals).toEqual({ comment: 3, like: 1, saved: 1, dm_share: 4, repost: 0 });
+    expect(summary.byTarget['target.user']).toEqual({ comment: 3, like: 1, saved: 1, dm_share: 3, repost: 0 });
+    expect(summary.byTarget['second_target']).toEqual({ comment: 0, like: 0, saved: 0, dm_share: 1, repost: 0 });
     expect(summary.totalItems).toBe(items.length);
     expect(summary.filesScanned).toBe(7);
     expect(summary.filesSkipped).toEqual([]);

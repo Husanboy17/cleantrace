@@ -14,6 +14,34 @@ const InstagramUrlSchema = z
     message: 'URL must be on https://www.instagram.com',
   });
 
+const EngineStateSchema = z.enum([
+  'IDLE',
+  'SCANNING',
+  'READY',
+  'RUNNING',
+  'PAUSED',
+  'COOLDOWN',
+  'RATE_LIMITED',
+  'COMPLETED',
+  'ERROR',
+]);
+const Count = z.number().int().nonnegative();
+
+export const TelemetrySchema = z
+  .object({
+    state: EngineStateSchema,
+    jobId: z.string().nullable(),
+    completed: Count,
+    failed: Count,
+    skipped: Count,
+    remaining: Count,
+    nextActionInMs: Count.nullable(),
+    cooldownEndsAt: z.number().nullable(),
+    hourlyUsed: Count,
+    hourlyLimit: Count,
+  })
+  .strict();
+
 export const requestDefinitions = {
   ping: {
     request: z.object({}).strict(),
@@ -28,6 +56,10 @@ export const requestDefinitions = {
       })
       .strict(),
   },
+  getTelemetry: {
+    request: z.object({}).strict(),
+    response: TelemetrySchema,
+  },
   contentReady: {
     request: z.object({ url: InstagramUrlSchema }).strict(),
     response: z.object({ acknowledged: z.literal(true) }).strict(),
@@ -40,6 +72,7 @@ export const eventDefinitions = {
     .strict(),
   tabConnected: z.object({ tabId: TabIdSchema, url: InstagramUrlSchema }).strict(),
   tabDisconnected: z.object({ tabId: TabIdSchema }).strict(),
+  telemetry: TelemetrySchema,
 } as const;
 
 export type RequestType = keyof typeof requestDefinitions;

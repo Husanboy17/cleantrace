@@ -196,6 +196,14 @@ export class EngineStateMachine {
     return true;
   }
 
+  /** Releases the in-flight item without counting it (it returns to the queue, e.g. after a rate limit). */
+  async abandonItem(itemId?: string): Promise<void> {
+    if (this.checkpoint.currentItemId === null) return;
+    if (itemId !== undefined && this.checkpoint.currentItemId !== itemId) return;
+    this.checkpoint = { ...this.checkpoint, currentItemId: null, updatedAt: this.now() };
+    await this.persist();
+  }
+
   async scheduleNextAction(at: number): Promise<void> {
     if (this.checkpoint.state !== 'RUNNING') return;
     this.checkpoint = { ...this.checkpoint, nextActionAt: at, updatedAt: this.now() };

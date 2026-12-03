@@ -1,5 +1,5 @@
 import { openDB, deleteDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb';
-import type { CategoryCounts, TraceAuditSummary, TraceCategory, TraceItem, TraceStatus } from '@/core/parser/types';
+import { emptyCounts, type CategoryCounts, type TraceAuditSummary, type TraceCategory, type TraceItem, type TraceStatus } from '@/core/parser/types';
 
 export const DB_NAME = 'cleantrace';
 export const DB_VERSION = 1;
@@ -73,7 +73,7 @@ export function emptyJobStats(): JobStats {
   return {
     total: 0,
     byStatus: { pending: 0, processing: 0, cleaned: 0, skipped: 0, failed: 0 },
-    byCategory: { comment: 0, like: 0, dm_share: 0, saved: 0 },
+    byCategory: emptyCounts(),
   };
 }
 
